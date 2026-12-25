@@ -8,7 +8,7 @@ jobs:
     container: debian:trixie
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - run: packaging/test-debian
@@ -17,26 +17,30 @@ jobs:
     container: archlinux:base-devel
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Install build dependencies
         run: |
-          pacman -Syu --noconfirm --needed qt6-base qt6-declarative qt6-svg cmake clang llvm lld mingw-w64-gcc imagemagick librsvg python uv iproute2 python-xlib gtk3 python-gobject python-cairo xorg-server-xvfb xorg-xauth wine ttf-dejavu
+          pacman -Syu --noconfirm --needed qt6-base qt6-declarative qt6-svg cmake clang llvm lld mingw-w64-gcc imagemagick librsvg python uv iproute2 python-xlib gtk3 python-gobject python-cairo xorg-server-xvfb xorg-xauth wine-staging wine-mono wine-gecko ttf-dejavu appstream
           useradd -m builder
           chown -R builder:builder .
-      - name: Build, test and package
+      - name: Panel, installation and rollback
         run: |
           runuser -u builder -- bash -ec '
             bin/package
             xvfb-run -a /usr/bin/python3 tests/view_test.py
             bin/test-install
-            bin/test-xp
-            RB_TEST_INSTALL=1 ./install.sh
-            bin/test-system
-            bin/formats
           '
-      - uses: actions/upload-artifact@v4
+      - name: XP setup and paired transfers
+        timeout-minutes: 5
+        run: runuser -u builder -- bin/test-xp
+      - name: Standalone system panel
+        timeout-minutes: 5
+        run: runuser -u builder -- bash -ec 'RB_TEST_INSTALL=1 ./install.sh && bin/test-system'
+      - name: Installer formats
+        run: runuser -u builder -- bin/formats
+      - uses: actions/upload-artifact@v7
         with:
           name: retrobridge-preview
           path: |

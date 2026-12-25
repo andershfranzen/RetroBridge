@@ -10,7 +10,8 @@ export WINEPREFIX="$HOME/prefix" WINEDEBUG=-all
 mkdir "$HOME/Desktop"
 xvfb-run -a bash -ec '
 trap "wineserver -k" EXIT
-wineboot -u
+timeout 90 wineboot -u
+echo "Wine prefix ready"
 cd "$WINEPREFIX/drive_c"
 mkdir Transfer
 printf original > "test file.txt"

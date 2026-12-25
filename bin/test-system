@@ -10,7 +10,8 @@ cp build/SystemTools.exe "$tmp"
 cd "$tmp"
 xvfb-run -a bash -eu <<'SHELL'
 trap 'wineserver -k; wineserver -w' EXIT
-wineboot -u
+timeout 90 wineboot -u
+echo "Wine prefix ready"
 wine SystemTools.exe &
 /usr/bin/python3 - <<'PY'
 import time,struct
