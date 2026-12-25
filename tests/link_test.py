@@ -64,25 +64,40 @@ with tempfile.TemporaryDirectory() as tmp:
 
     d = display.Display()
 
+    def dialog(title):
+        for _ in range(80):
+            for window in d.screen().root.query_tree().children:
+                if title in (window.get_wm_name() or "") and window.get_attributes().map_state == X.IsViewable:
+                    return window
+            time.sleep(.1)
+        raise AssertionError(f"Missing test dialog {title}")
+
+    def answer(window, yes):
+        # Xvfb on CI runs without a window manager. Give the Wine fixture
+        # keyboard focus explicitly and wait for the modal loop to finish.
+        time.sleep(.25)
+        window.set_input_focus(X.RevertToParent, X.CurrentTime)
+        d.sync()
+        time.sleep(.1)
+        for key in (["Left", "Return"] if yes else ["Return"]):
+            for event in (X.KeyPress, X.KeyRelease):
+                xtest.fake_input(d, event, d.keysym_to_keycode(XK.string_to_keysym(key)))
+            d.sync()
+            time.sleep(.1)
+        for _ in range(80):
+            time.sleep(.1)
+            if window not in d.screen().root.query_tree().children:
+                return
+            if window.get_attributes().map_state != X.IsViewable:
+                return
+        raise AssertionError("Wine fixture did not dismiss its test dialog")
+
     def approve(before, after, yes, code=101):
         assert request(code, before, after) == 0
-        for _ in range(50):
-            time.sleep(0.1)
-            if any(
-                w.get_attributes().map_state == X.IsViewable
-                and "Approve within" in (w.get_wm_name() or "")
-                for w in d.screen().root.query_tree().children
-            ):
-                break
-        else:
-            raise AssertionError("Approval not shown")
+        prompt = dialog("Approve within")
         assert request(code, before, after) == 3
-        time.sleep(0.25)
-        for name in ["y"] if yes else ["Return"]:
-            for e in [X.KeyPress, X.KeyRelease]:
-                xtest.fake_input(d, e, d.keysym_to_keycode(XK.string_to_keysym(name)))
-        d.sync()
-        time.sleep(0.6)
+        answer(prompt, yes)
+        time.sleep(.5)
         check, _ = systems.live(a)
         if code >= 200:
             for _ in range(25):
@@ -146,13 +161,7 @@ with tempfile.TemporaryDirectory() as tmp:
         time.sleep(0.5)
 
     click_access()
-    assert any(
-        "Developer mode" in (w.get_wm_name() or "")
-        for w in d.screen().root.query_tree().children
-    )
-    for event in [X.KeyPress, X.KeyRelease]:
-        xtest.fake_input(d, event, d.keysym_to_keycode(XK.string_to_keysym("y")))
-    d.sync()
+    answer(dialog("Developer mode"), True)
     time.sleep(0.5)
     for code in (200, 203):
         assert request(code, 0, 0) == 0

@@ -35,21 +35,22 @@ def click(x):
     for e in [X.ButtonPress,X.ButtonRelease]:
         xtest.fake_input(d,e,1)
     d.sync()
-def keys(*names):
+def keys(w,*names):
     time.sleep(.25)
+    w.set_input_focus(X.RevertToParent,X.CurrentTime)
+    d.sync()
+    time.sleep(.1)
     for key in names:
         for e in [X.KeyPress,X.KeyRelease]:
             xtest.fake_input(d,e,d.keysym_to_keycode(XK.string_to_keysym(key)))
     d.sync()
     time.sleep(.5)
 click(340)
-window('Export system snapshot')
-keys('Left','Return')
+keys(window('Export system snapshot'),'Left','Return')
 assert Path("RetroBridge-System.rbs").stat().st_size>100
 Path("RetroBridge-Request.rbr").write_bytes(struct.pack("<4sIII",b"RBR1",0,0,0))
 click(495)
-window('Unverified shared file')
-keys('Return')
+keys(window('Unverified shared file'),'Return')
 d.close()
 PY
 SHELL
