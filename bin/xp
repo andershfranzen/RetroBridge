@@ -1,0 +1,18 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+prefix="$PWD/build/cross/usr"
+[[ -d $prefix/i686-w64-mingw32 ]] || prefix=/usr
+tool=$prefix/bin/i686-w64-mingw32
+flags=()
+name=RetroBridge
+if [[ ${1:-} == test ]]; then flags+=(-DTEST_BUILD); name=TestBridge; fi
+mkdir -p build
+[[ -f build/tls.a ]] || bin/tls
+clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Ibuild/tls/include -Ixp '-DMBEDTLS_CONFIG_FILE="tls_config.h"' -Os -Wall -Wextra -fno-stack-protector "${flags[@]}" -c xp/link.c -o build/$name-link.o
+clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector "${flags[@]}" -c xp/bridge.c -o build/$name.o
+clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector "${flags[@]}" -c xp/pair.c -o build/pair.o
+magick -background none share/retrobridge.svg -define icon:auto-resize=48,32,16 build/retrobridge.ico
+llvm-windres --target=pe-i386 -I. xp/client.rc -o build/client.res.o
+clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector "${flags[@]}" -c xp/ui.c -o build/$name-ui.o
+"$tool-ld" -m i386pe --entry _entry --subsystem windows:5.01 --major-os-version 5 --minor-os-version 1 --no-insert-timestamp -s -o build/$name.exe build/$name.o -L"$prefix/i686-w64-mingw32/lib" build/$name-link.o build/$name-ui.o build/client.res.o build/pair.o build/tls.a -lgdi32 -lmsimg32 -lcomdlg32 -lcomctl32 -lws2_32 -ladvapi32 -lcrypt32 -lmsvcrt-os -lshell32 -lole32 -luuid -luser32 -lkernel32

@@ -1,0 +1,10 @@
+[Unit]
+Description=RetroBridge private Windows XP display
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/lib/retrobridge-community/private serve
+ExecStopPost=/usr/bin/rm -f %t/retrobridge-community/display
+UMask=0077
+NoNewPrivileges=yes

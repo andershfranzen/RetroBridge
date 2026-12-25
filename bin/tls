@@ -1,0 +1,14 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+prefix="$PWD/build/cross/usr"
+[[ -d $prefix/i686-w64-mingw32 ]] || prefix=/usr
+mkdir -p build/tls build/tls-obj
+if [[ ! -e build/tls/library/ssl_tls.c ]]; then
+ curl -fsSL https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2 -o build/tls/src.tar.bz2
+ echo 'bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b  build/tls/src.tar.bz2' | sha256sum -c -
+ bsdtar -xf build/tls/src.tar.bz2 --strip-components=1 -C build/tls
+fi
+cd build/tls-obj
+printf '%s\n' ../tls/library/*.c | xargs -P 8 -n 1 clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -I../tls/include -I../../xp '-DMBEDTLS_CONFIG_FILE="tls_config.h"' -D_WIN32_WINNT=0x0501 -Os -fno-stack-protector -c
+llvm-ar rcs ../tls.a *.o

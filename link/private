@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+dir="${XDG_RUNTIME_DIR:?}/retrobridge-community"
+mkdir -p -m700 "$dir"
+case "${1:-}" in
+  start)
+    [[ -f "$HOME/.local/share/retrobridge-community/remember" ]] || { echo 'Save the XP login in Settings first.' >&2; exit 1; }
+    host=$(/usr/bin/python3 "$HOME/.local/lib/retrobridge-community/pairing.py" fields | sed -n 1p)
+    if ss -Htn state established dst "$host:3389" | grep -q .; then
+      echo "Disconnect the existing desktop first." >&2
+      exit 1
+    fi
+    /usr/bin/python3 "$HOME/.local/lib/retrobridge-community/agent.py" verify
+    systemctl --user start retrobridge-community-display.service
+    for attempt in {1..30}; do
+      systemctl --user is-active --quiet retrobridge-community-display.service || exit 1
+      if [[ -f "$dir/display" ]] && (cd "$HOME/.local/lib/retrobridge-community" && /usr/bin/python3 -c 'import workspace; workspace.connect()' 2>/dev/null); then exit 0; fi
+      sleep .5
+    done
+    exit 1 ;;
+  stop) systemctl --user stop retrobridge-community-display.service ;;
+  serve)
+    trap 'unlink "$dir/display" 2>/dev/null || true' EXIT
+    xvfb-run -a -n 120 -s '-screen 0 1280x800x24 -nolisten tcp' "$0" session ;;
+  session)
+    unset WAYLAND_DISPLAY
+    [[ "$DISPLAY" =~ ^:[0-9]+$ && "${DISPLAY#:}" -ge 120 ]]
+    printf '%s\n%s\n' "$DISPLAY" "$XAUTHORITY" > "$dir/display"
+    export RB_PRIVATE=1
+    exec "$HOME/.local/lib/retrobridge-community/desktop" </dev/null ;;
+  *) echo 'Expected start or stop.' >&2; exit 1 ;;
+esac

@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+lib="$HOME/.local/lib/retrobridge-community"
+root="$HOME/.local/share/retrobridge-community"
+share="$HOME/RetroBridge Files"
+fail() {
+  if [[ -t 2 ]]; then echo "$1" >&2; else zenity --error --text="$1"; fi
+  exit 1
+}
+[[ -d $share && ! -L $share && $share != *,* ]] || fail "Check the RetroBridge Files directory."
+mapfile -t fields < <(/usr/bin/python3 "$lib/pairing.py" fields)
+[[ ${#fields[@]} == 4 ]] || fail "Open RetroBridge and complete pairing."
+host=${fields[0]} name=${fields[1]} account=${fields[2]}
+rdp=$(command -v xfreerdp3 || command -v xfreerdp) || fail "Install FreeRDP 3."
+/usr/bin/python3 "$lib/agent.py" verify || fail "Open the paired XP connector first."
+clip=-clipboard
+options=("/v:$host" "/d:$name" "/drive:Transfer,$share" /size:1280x800 /bpp:16 "/t:$name" /cert:tofu)
+if [[ ${RB_PRIVATE:-0} == 1 ]]; then
+  options+=(/audio-mode:2)
+else
+  options+=(/smart-sizing)
+  if [[ -f $root/clipboard ]]; then clip=/clipboard:files-to:off; fi
+fi
+password=''
+if [[ -f "$root/remember" ]]; then
+  password=$(secret-tool lookup application RetroBridgeCommunity host "$name" account "$account") || password=''
+fi
+if [[ -z "$password" ]]; then
+  [[ ${RB_PRIVATE:-0} != 1 ]] || fail "Save your Windows password in Settings first."
+  password=$(zenity --password --title="Windows XP · $name") || exit 0
+fi
+[[ -n "$password" && "$password" != *$'\n'* && "$password" != *$'\r'* ]] || fail "A Windows password is required."
+printf '%s\n' "${options[@]}" "$clip" "/u:$account" "/p:$password" | "$rdp" /args-from:stdin || fail "Desktop connection failed. Check Remote Desktop and the Windows login."

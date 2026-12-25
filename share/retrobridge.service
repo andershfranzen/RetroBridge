@@ -1,0 +1,16 @@
+[Unit]
+Description=RetroBridge tray, transfers and save backups for Windows XP
+PartOf=graphical-session.target
+After=graphical-session-pre.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 %h/.local/lib/retrobridge-community/tray.py
+Restart=on-failure
+RestartSec=8
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=graphical-session.target

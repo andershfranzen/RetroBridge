@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p build/cross
+cd build/cross
+if [[ ! -x usr/bin/i686-w64-mingw32-ld || ! -e usr/i686-w64-mingw32/lib/libkernel32.a || ! -e usr/i686-w64-mingw32/include/windows.h ]]; then
+  pacman -Sp --print-format '%h %l' mingw-w64-binutils mingw-w64-headers mingw-w64-crt >packages
+  while read -r hash url; do
+    case "$url" in */mingw-w64-binutils-*|*/mingw-w64-headers-*|*/mingw-w64-crt-*) ;; *) continue;; esac
+    file=${url##*/}
+    curl --fail --location --proto '=https' --max-time 120 -o "$file" "$url"
+    echo "$hash  $file" | sha256sum --check -
+    bsdtar -xf "$file" usr
+  done <packages
+fi
+cd ../..
+[[ -f build/tls.a && build/tls.a -nt xp/tls_config.h ]] || bin/tls

@@ -1,0 +1,45 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+bin/xp test
+export project="$PWD"
+HOME=$(mktemp -d "$PWD/build/wine-XXXXXX")
+export HOME
+trap '[[ $HOME == "$project"/build/wine-?????? ]] && rm -rf -- "$HOME"' EXIT
+export WINEPREFIX="$HOME/prefix" WINEDEBUG=-all
+mkdir "$HOME/Desktop"
+xvfb-run -a bash -ec '
+trap "wineserver -k" EXIT
+wineboot -u
+cd "$WINEPREFIX/drive_c"
+mkdir Transfer
+printf original > "test file.txt"
+/usr/bin/python3 "$project/tests/pair_test.py" --wine "$project/build/TestBridge.exe"
+kit="$HOME/.local/share/retrobridge-community/XP Setup"
+exe="$kit/RetroBridge.exe"
+mv "$kit/RetroBridge.pair" "$kit/good"
+if wine "$exe"; then exit 1; fi
+printf truncated > "$kit/RetroBridge.pair"
+if wine "$exe"; then exit 1; fi
+mv "$kit/good" "$kit/RetroBridge.pair"
+wine "$exe"
+if wine "$exe"; then exit 1; fi
+grep -q RB1 Transfer/.retrobridge-link
+find "$HOME" -name RetroBridge.lnk | grep .
+installed=$(find "$WINEPREFIX/drive_c/users" -iname RetroBridge.exe -print -quit)
+test -f "$installed"
+wine "$installed" --enable-startup
+shortcut=$(find "$WINEPREFIX/drive_c/users" -ipath "*/Startup/RetroBridge.lnk" -print -quit)
+test -s "$shortcut"
+strings -el "$shortcut" | grep -F -- "--startup"
+wine "$exe" "C:\\test file.txt"
+printf updated > "test file.txt"
+if wine "$exe" "C:\\test file.txt"; then exit 1; fi
+grep -qx original "Transfer/test file.txt"
+cmp "$kit/RetroBridge.pair" "$WINEPREFIX/drive_c/users/$USER/AppData/Local/RetroBridge.pair"
+wine "$installed" --startup &
+sleep 2
+cd "$project"
+/usr/bin/python3 tests/link_test.py "$WINEPREFIX"
+echo "Setup, status marker, copy and duplicate protection passed."
+'

@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=RetroBridge Community
+Comment=Connect to Windows XP and exchange files
+Comment[da]=Opret forbindelse til Windows XP og udveksl filer
+Exec=retrobridge-community
+Icon=retrobridge-community
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=XP;Windows;RDP;
+StartupWMClass=retrobridge-community
+Actions=Agents;
+
+[Desktop Action Agents]
+Name=Agent access
+Exec=retrobridge-community --agents
