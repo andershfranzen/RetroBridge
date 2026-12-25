@@ -80,7 +80,7 @@ BOOL sendFile(LPCWSTR path) {
     return FALSE;
 #endif
   if (!*name || *name == L'.' || !lstrcmpiW(name, L"RetroBridge.exe") ||
-      !lstrcmpiW(name, L"RetroBridge.pair") || !append(target, name))
+      !lstrcmpiW(name, L"RetroBridge.pair") || !lstrcmpiW(name, L"RetroBridge.key") || !append(target, name))
     return FALSE;
 #ifdef TEST_BUILD
   return CopyFileW(path, target, TRUE);
@@ -194,6 +194,7 @@ static BOOL shortcut(LPCWSTR program, BOOL startup) {
   CoUninitialize();
   return ok;
 }
+#include "setup.inc"
 static int run(void) {
   int argc = 0;
   WCHAR **args = CommandLineToArgvW(GetCommandLineW(), &argc);
@@ -215,7 +216,12 @@ static int run(void) {
 #endif
   BOOL startup = argc == 2 && !lstrcmpW(args[1], L"--startup");
   BOOL enable = argc == 2 && !lstrcmpW(args[1], L"--enable-startup");
-  if (argc > 1 && !startup && !enable) {
+  BOOL maintenance = FALSE;
+#ifdef TEST_BUILD
+  maintenance = argc == 2 && (!lstrcmpW(args[1], L"--test-remove") ||
+                              !lstrcmpW(args[1], L"--test-update"));
+#endif
+  if (argc > 1 && !startup && !enable && !maintenance) {
     int count = 0;
     for (int i = 1; i < argc; i++)
       if (sendFile(args[i]))
@@ -258,12 +264,34 @@ static int run(void) {
     return 1;
   if (lstrcmpiW(self, local)) {
 #ifndef TEST_BUILD
-    if (MessageBoxW(NULL,
-                    L"Add RetroBridge to your Send To menu and desktop? It "
-                    L"runs in the tray and communicates with your paired "
-                    L"desktop. No automatic startup.",
-                    TITLE, MB_YESNO | MB_ICONQUESTION) != IDYES)
-      return 0;
+    BOOL installed = GetFileAttributesW(local) != INVALID_FILE_ATTRIBUTES;
+    INT_PTR choice =
+        DialogBoxParamW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(110), NULL,
+                        setupDialog, installed);
+    if (choice != IDOK)
+      return choice == IDCANCEL ? 0 : 1;
+    if (installed) {
+      if (startAtLogin &&
+          MessageBoxW(NULL,
+                      L"Remove RetroBridge and its pairing from this account?",
+                      TITLE, MB_YESNO | MB_DEFBUTTON2) != IDYES)
+        return 0;
+      BOOL ok = maintain(self, local, startAtLogin);
+      MessageBoxW(
+          NULL,
+          ok ? (startAtLogin
+                    ? L"Removed. Check the firewall for any old exception."
+                    : L"Updated. Open RetroBridge from your desktop.")
+             : L"Maintenance failed. Exit RetroBridge first and check your "
+               L"installation.",
+          TITLE, ok ? MB_OK : MB_ICONWARNING);
+      return ok ? 0 : 1;
+    }
+#else
+    if (argc == 2 && !lstrcmpW(args[1], L"--test-remove"))
+      return maintain(self, local, TRUE) ? 0 : 1;
+    if (argc == 2 && !lstrcmpW(args[1], L"--test-update"))
+      return maintain(self, local, FALSE) ? 0 : 1;
 #endif
     if (GetFileAttributesW(local) != INVALID_FILE_ATTRIBUTES ||
         !rbImport(self, FALSE)) {
@@ -287,9 +315,7 @@ static int run(void) {
 #ifdef TEST_BUILD
     return (made && signalHost()) ? 0 : 1;
 #else
-    if (MessageBoxW(NULL, L"Start RetroBridge when you sign in to Windows?",
-                    TITLE, MB_YESNO | MB_ICONQUESTION) == IDYES &&
-        !shortcut(local, TRUE))
+    if (startAtLogin && !shortcut(local, TRUE))
       MessageBoxW(NULL, L"Startup shortcut could not be created.", TITLE,
                   MB_ICONWARNING);
     if (!made)

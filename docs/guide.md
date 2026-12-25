@@ -1,6 +1,34 @@
-# RetroBridge Community 0.5.1
+# RetroBridge Community 0.6.0 preview
 
 A Linux desktop panel and a native Windows XP SP3 x86 tray app for one trusted PC pair. File transfers operate independently of Remote Desktop. This preview has no embedded account, LAN address, pairing key or browser-session integration.
+
+## What's new in the 0.6.0 preview
+
+### Pairing and transfers
+
+Choose **Test link** after installing the XP companion. A successful test authenticates the connection. For automatic sync, open **Settings → Start tray at login** after installing the optional tray dependencies below. **Disable tray** stops it. The XP setup wizard has a separate sign-in checkbox. A signed-in session is required on XP.
+
+When the connection is known to be down, the tray retries after two seconds and the panel checks every 2.5 seconds. Healthy pairs normally sync about every ten seconds. An in-progress socket timeout, DHCP change or sleeping computer can delay recovery. Use **Retry now** after correcting a failed transfer. For duplicate names, inspect both copies before renaming the queued file. An interruption after delivery but before acknowledgement can leave a duplicate or an item waiting for manual review.
+
+With both ends on 0.6.0, transfers compare SHA-256 digests in 256 KiB blocks over the paired TLS connection. The queue displays progress and average payload speed. Matching blocks survive restarts. An older companion uses the previous whole-file protocol. XP holds unfinished data under My Documents → RetroBridge → Partial. Linux uses hidden `.partial` directories in From XP and Backups. To discard stale partials, stop both apps before removing those temporary files. Removing partials means starting those files over.
+
+### Games, backups and viewing
+
+On XP, open **Games**, select an empty slot and choose a trusted local game executable. Your paired Linux desktop can then launch it. In **Save backups**, select a slot and choose a local game save folder. Its contents and subfolders will be sent to Linux. Choose only the specific folder you want backed up. Four custom slots of each kind are available in addition to the presets. **Clear slot** leaves files in place. Keep existing backup history when changing slots. Avoid using a slot for different games with identical save names. The MCP launch tool remains limited to the original eight presets.
+
+**My computer** shows up to 60 samples per meter while visible. The viewer has full screen and a pause button. Pausing blanks the view, releases held inputs and disables control. Resuming leaves the viewer read-only. This does not disconnect the session or revoke MCP grants.
+
+### Installation and maintenance
+
+The x86-64 AppImage is a per-user **installer**. It uses system Qt, Python and the same online dependency step as the archive. Run it from a terminal with `--appimage-extract-and-run` if FUSE is unavailable. The Arch installer package provides `retrobridge-install`. Run that as your desktop user. Removing the Arch package removes the installer. Your per-user app and data remain.
+
+On Debian 13 build from source with the Qt modules in [the container test](../packaging/test-debian), including `qt6-svg-plugins`. Build the XP binary first with a system i686 MinGW toolchain or use the two generic XP executables from the matching Linux bundle in `build/`. Then run `./install.sh`. Only build inside the Debian test container with the container script.
+
+**Settings → Check updates** queries GitHub for newer stable Linux bundles. From a terminal use `~/.local/bin/retrobridge-update --download` to save a matching release in Downloads. The tool checks the digest reported by GitHub over HTTPS. This checks integrity and relies on GitHub and the publisher account. It provides no independent publisher signature. Nothing is run automatically.
+
+Close the panel and tray before updating Linux. Extract the verified bundle and run `./install.sh`. To restore the saved installation close the apps and run `~/.local/bin/retrobridge-rollback --confirm`. This restores the previous program and SDK. It leaves queues, pairing files and settings in place.
+
+On XP exit RetroBridge from the tray and run the new **external** RetroBridge.exe from your setup drive. Choose **Update** to keep your Community pairing. Open the desktop shortcut again. To roll back, exit the tray, move the current executable aside and rename `RetroBridge.exe.previous` back to `RetroBridge.exe` in your SendTo folder. To uninstall, choose **Remove RetroBridge instead** in the external setup program and confirm. These steps apply to Community pairs only.
 
 ## Linux installation
 
@@ -31,7 +59,7 @@ Optional features:
 
 ## Remove or pair again
 
-Close the Linux panel, stop any private session and disable the optional tray. Forget the saved password in Settings before retiring a pair. Exit RetroBridge from the XP tray. On XP remove only RetroBridge.exe in the SendTo folder, the RetroBridge desktop and Startup shortcuts, and RetroBridge.pair in the user's Local Application Data directory. Remove the scoped firewall exception if no longer used. Keep My Documents → RetroBridge for your files. On Linux move both `~/.local/share/retrobridge-community` and `~/RetroBridge Files` to a private backup location before reopening the app for a fresh pairing. Do not mix queues or keys between peers. To uninstall the Linux application, remove only the files listed under app/ in the release manifest from ~/.local.
+Close the Linux panel, stop any private session and disable the optional tray. Forget the saved password in Settings before retiring a pair. Exit RetroBridge from the XP tray. On XP open the external setup executable, tick **Remove RetroBridge instead**, and confirm. Remove the scoped firewall exception if no longer used. Keep My Documents → RetroBridge for your files. On Linux move both `~/.local/share/retrobridge-community` and `~/RetroBridge Files` to a private backup location before reopening the app for a fresh pairing. Do not mix queues or keys between peers. To uninstall the Linux application, remove only the files listed under app/ in the release manifest from ~/.local.
 
 ## Development
 
@@ -63,7 +91,7 @@ Permissions are off by default. Choose a connection, tick the required groups an
 
 Test the installed protocol using `/usr/bin/python3 tests/mcp_test.py ~/.local/lib/retrobridge-community/protocol.py`. The test uses a disposable home. Desktop tests must run only under a disposable Xvfb server.
 
-## Windows administration in 0.5.1
+## Windows administration
 
 Open RetroBridge on XP. **My computer** (F7) is the default page. It shows total CPU load, physical RAM, storage used across fixed disks, Windows version, processor, graphics, disk and display. CPU and memory update once a second on this page. Disk totals refresh every 30 seconds. F5 refreshes hardware details and storage immediately. The first CPU sample establishes a baseline. No performance polling runs with the window hidden or minimized.
 
@@ -93,7 +121,7 @@ Run `bin/test-system` after installing the Linux MCP server to exercise standalo
 
 ## Developer sessions
 
-Use the 0.5.1 Windows companion for the new features. For a Community upgrade, exit the tray application, back up the existing SendTo executable outside the transfer folders, then replace only that Community executable with the new RetroBridge.exe. Preserve the existing pairing file. For a legacy connector that cannot be upgraded, use the separate SystemTools.exe in the redirected folder. Do not mix the two connector formats. Restart your MCP host to refresh its tool list.
+Use the 0.6.0 Community installer to update an existing Community companion. See the maintenance procedure above. For a legacy connector that cannot be upgraded, use the separate SystemTools.exe in the redirected folder. Do not mix the two connector formats. Restart your MCP host to refresh its tool list.
 
 1. In Linux **Agent access → Permissions**, select the connection, **Developer mode** and any additional scopes in the table above. Grant only the scopes required. Click **Allow until revoked** to save. File edits can proceed while Developer mode is enabled. **Revoke all** ends new requests from all local MCP clients for that pair.
 2. On Community XP, the optional **Developer mode** button in **System tools** allows the paired computer to open and request normal close of Notepad, Calculator and Paint without repeated prompts. This separate Windows user preference survives closing the panel and restarting XP. Click **Revoke app access** in System tools to remove it. Linux permissions still apply to MCP requests. Only instances launched through this panel's agent interface are eligible. With the standalone panel, review each request individually.

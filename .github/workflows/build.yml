@@ -1,0 +1,45 @@
+name: Build and test
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  debian:
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: packaging/test-debian
+  arch:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed qt6-base qt6-declarative qt6-svg cmake clang llvm lld mingw-w64-gcc imagemagick librsvg python uv iproute2 python-xlib gtk3 python-gobject python-cairo xorg-server-xvfb xorg-xauth wine ttf-dejavu
+          useradd -m builder
+          chown -R builder:builder .
+      - name: Build, test and package
+        run: |
+          runuser -u builder -- bash -ec '
+            bin/package
+            xvfb-run -a /usr/bin/python3 tests/view_test.py
+            bin/test-install
+            bin/test-xp
+            RB_TEST_INSTALL=1 ./install.sh
+            bin/test-system
+            bin/formats
+          '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: retrobridge-preview
+          path: |
+            build/RetroBridge-Community-*.tar.gz
+            build/RetroBridge-Community-*.AppImage
+            build/retrobridge-community-*.pkg.tar.zst

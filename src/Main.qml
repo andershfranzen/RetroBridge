@@ -21,6 +21,7 @@ ApplicationWindow {
     readonly property bool rightToLeft: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property bool online: !!backend.status.online
     readonly property var backup: backend.status.backup || ({})
+    readonly property var transfer: backend.status.progress || ({})
     readonly property bool idle: backend.operation === ""
     component Note: Label {
         color: win.soft
@@ -142,8 +143,10 @@ ApplicationWindow {
             Note { text: qsTr("2. On XP, run RetroBridge.exe and confirm the two addresses. Allow TCP 42672 only from the Linux address if the firewall asks.") }
             Note { text: qsTr("3. When the connector is online, delete the setup copies from the drive and Linux. You can recreate them from Settings.") }
             Label { text: win.online ? qsTr("XP connector online") : qsTr("Waiting for the XP connector…"); color: theme.accent; font.bold: true }
+            Note { visible: text.length > 0; text: backend.status.error || (backend.result === "verify" ? qsTr("Pairing verified") : backend.result === "failed" ? qsTr("Check Wi-Fi, XP sign-in and the firewall exception.") : "") }
             RowLayout {
                 ActionButton { text: qsTr("Open setup folder"); enabled: win.idle; onClicked: backend.exportKit() }
+                ActionButton { text: qsTr("Test link"); enabled: win.idle; onClicked: backend.act("verify") }
                 Item { Layout.fillWidth: true }
                 ActionButton { primary: true; text: qsTr("Open dashboard"); onClicked: win.instructions=false }
             }
@@ -207,7 +210,7 @@ ApplicationWindow {
                 spacing: 12
                 RowLayout {
                     Label { text: qsTr("Transfer queue"); Layout.fillWidth: true; font.bold: true; font.pixelSize: 18 }
-                    ActionButton { text: qsTr("Sync now"); enabled: win.idle; onClicked: backend.act("sync") }
+                    ActionButton { text: backend.status.error ? qsTr("Retry now") : qsTr("Sync now"); enabled: win.idle; onClicked: backend.act("sync") }
                 }
                 Rectangle {
                     Layout.fillWidth: true
@@ -225,6 +228,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             font.bold: true
                         }
+                        ProgressBar { Layout.fillWidth: true; visible: !!win.transfer.size; value: visible ? win.transfer.done / win.transfer.size : 0 }
+                        Label { Layout.fillWidth: true; visible: !!win.transfer.size; elide: Text.ElideRight; textFormat: Text.PlainText; text: visible ? (win.transfer.incoming ? "↓ " : "↑ ") + Math.floor(100 * win.transfer.done / win.transfer.size) + "%  ·  " + win.transfer.rate + " MiB/s  ·  " + win.transfer.name : "" }
                         ListView {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
@@ -266,7 +271,7 @@ ApplicationWindow {
                 Note { text: qsTr("On XP, right-click a file and choose Send To → RetroBridge.") }
             }
             ColumnLayout {
-                Note { text: qsTr("Games open on Windows XP. Some require the physical display.") }
+                Note { text: qsTr("Choose custom games in Games on XP. Some need a physical display.") }
                 ListView {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
@@ -277,7 +282,7 @@ ApplicationWindow {
                     delegate: RowLayout {
                         required property var modelData
                         width: ListView.view.width - 16
-                        Label { text: modelData.title; Layout.fillWidth: true; elide: Text.ElideRight }
+                        Label { textFormat: Text.PlainText; text: modelData.title; Layout.fillWidth: true; elide: Text.ElideRight }
                         ActionButton { implicitHeight: 36; text: qsTr("Play"); enabled: win.online && win.idle; onClicked: backend.act("game-"+modelData.id) }
                     }
                     Label { visible: !backend.status.games?.length; text: qsTr("Waiting for the XP library") }
@@ -289,7 +294,7 @@ ApplicationWindow {
                 Note { text: qsTr("Every 30 minutes, changed saves and profiles are copied to dated folders on Linux.") }
                 Note { text: win.backup.time ? qsTr("Last check: %1").arg(new Date(win.backup.time*1000).toLocaleString(Qt.locale(),Locale.ShortFormat)) : qsTr("No backup yet") }
                 Note { text: win.backup.time ? qsTr("%1 files tracked across %2 folders").arg(win.backup.files).arg(win.backup.roots) : "" }
-                Note { text: "Warcraft III   ·   Stronghold Crusader   ·   Zoo Tycoon   ·   Battlefield 1942" }
+                Note { text: "Choose up to four more folders in Save backups on XP." }
                 Item { Layout.fillHeight: true }
                 RowLayout {
                     ActionButton { text: qsTr("Back up now"); enabled: win.online && win.idle; onClicked: backend.act("backup") }
@@ -319,6 +324,11 @@ ApplicationWindow {
                     Note { text: qsTr("Linux address") + "   " + (backend.profile.source || "") }
                     ActionButton { text: qsTr("XP setup"); onClicked: win.instructions=true }
                 }
+                RowLayout {
+                    ActionButton { text: qsTr("Start tray at login"); enabled: win.idle; onClicked: backend.act("tray-on") }
+                    ActionButton { text: qsTr("Disable tray"); enabled: win.idle; onClicked: backend.act("tray-off") }
+                    ActionButton { text: qsTr("Check updates"); enabled: win.idle; onClicked: backend.act("updates") }
+                }
                 Note { text: qsTr("Power controls affect the XP computer. Wake requires hardware support.") }
                 RowLayout {
                     ActionButton { text: qsTr("Wake"); enabled: win.idle && !!backend.profile.mac; onClicked: backend.act("wake") }
@@ -332,7 +342,9 @@ ApplicationWindow {
             visible: text.length>0
             maximumLineCount: 2
             elide: Text.ElideRight
-            text: !win.idle ? qsTr("Working…") : backend.result==="failed" ? qsTr("Action failed. Check the connection and try again.") :
+            text: !win.idle ? qsTr("Working…") :
+                backend.result.startsWith("No newer") || backend.result.includes("available.") ? backend.result :
+                backend.result === "tray-on" ? qsTr("Tray enabled") : backend.result === "tray-off" ? qsTr("Tray disabled") : backend.result==="failed" ? qsTr("Action failed. Check the connection and try again.") :
                 backend.result==="restart" || backend.result==="shutdown" ? qsTr("Power request sent. Run shutdown -a on XP within 60 seconds to cancel.") :
                 backend.status.error ? String(backend.status.error) : backend.result==="wake" ? qsTr("Wake packet sent") :
                 backend.result.startsWith("game-") ? qsTr("Game launch requested") : backend.result==="sync" || backend.result==="backup" ? qsTr("Sync complete") : ""

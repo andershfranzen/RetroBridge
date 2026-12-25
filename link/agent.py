@@ -5,6 +5,7 @@ import contextlib, datetime, fcntl, json, os, socket, ssl, struct
 import subprocess, sys, tempfile, time
 from pathlib import Path
 
+import hashlib, stat
 import pairing
 from pairing import HOME, ROOT, QUEUE
 
@@ -27,6 +28,7 @@ SAVES = [
     "Stronghold Crusader",
     "Warcraft III",
     "Zoo Tycoon",
+    *[f"Custom saves {i+1}" for i in range(4)],
 ]
 
 
@@ -122,16 +124,97 @@ def unique(path):
     return candidate
 
 
-def upload(path):
+BLOCK = 256 * 1024
+
+
+def verified_peer():
+    with channel(32) as s:
+        version = num(s)
+    if version not in (2, 0x52420600):
+        raise ValueError("Unsupported transfer protocol")
+    return version != 2
+
+
+def transfer(s, f, size, name, incoming, verified):
+    start = time.monotonic()
+    last, done, moved = -1, 0, 0
+    while done < size:
+        n = min(BLOCK, size - done)
+        if incoming:
+            need = True
+            if verified:
+                digest = read(s, 32)
+                prior = f.read(n)
+                need = hashlib.sha256(prior).digest() != digest or len(prior) != n
+                send(s, int(need))
+            if need:
+                block = read(s, n)
+                if verified and hashlib.sha256(block).digest() != digest:
+                    raise ValueError("Block verification failed. Retry the transfer.")
+                f.seek(done)
+                f.write(block)
+                moved += n
+        else:
+            block = f.read(n)
+            if len(block) != n:
+                raise ValueError("File changed during transfer")
+            if verified:
+                s.sendall(hashlib.sha256(block).digest())
+                need = num(s)
+                if need > 1:
+                    raise ValueError("Invalid block acknowledgement")
+            if not verified or need:
+                s.sendall(block)
+                moved += n
+        done += n
+        elapsed = time.monotonic() - start
+        if elapsed - last >= .4 or done == size:
+            last = elapsed
+            atomic(ROOT / "progress.json", dict(name=name, done=done, size=size,
+                incoming=incoming, reused=done-moved, verified=verified,
+                rate=round(moved / max(elapsed, .01) / 1048576, 2), time=int(time.time())))
+    if incoming:
+        f.truncate(size)
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def download(s, dest, rel, size, backup, verified):
+    # Stage beside the destination filesystem. Backups share a staging area
+    # across timestamped runs so a retry can reuse complete blocks.
+    root = ROOT / "Backups" if backup else QUEUE / "From XP"
+    part = folder(root / ".partial") / hashlib.sha256(os.fsencode(rel)).hexdigest()
+    if part.exists() and not part.is_symlink() and part.stat().st_nlink > 1:
+        part.unlink()
+    fd = os.open(part, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, "r+b") as tmp:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+            raise ValueError("Unexpected partial file")
+        transfer(s, tmp, size, str(rel), True, verified)
+        # Publish atomically without replacing a file created concurrently.
+        # A crash between link and unlink leaves two names for the same inode.
+        os.link(part, dest)
+        part.unlink()
+        directory = os.open(dest.parent, os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def upload(path, verified=None):
     if (
         path.is_symlink()
         or not path.is_file()
         or path.name.startswith(".")
-        or path.name.lower() == "retrobridge.pair"
+        or path.name.lower() in ("retrobridge.pair", "retrobridge.key")
     ):
         raise ValueError("Only regular files can be sent")
     name = path.name.encode("utf-16le")
-    with path.open("rb") as f, channel(2) as s:
+    if verified is None:
+        verified = verified_peer()
+    with path.open("rb") as f, channel(33 if verified else 2) as s:
         st = os.fstat(f.fileno())
         if len(name) > 360 or st.st_size >= 0xFFFFFFFF:
             raise ValueError("XP requires shorter names and files smaller than 4 GiB")
@@ -143,15 +226,7 @@ def upload(path):
             raise ValueError("Already in XP Inbox. Rename the queued file.")
         if response:
             raise ValueError("XP rejected the filename or folder")
-        remaining = st.st_size
-        while remaining:
-            block = f.read(min(65536, remaining))
-            if not block:
-                raise ValueError("File changed during transfer")
-            s.sendall(block)
-            remaining -= len(block)
-        if num(s):
-            raise ValueError("XP could not finish writing")
+        transfer(s, f, st.st_size, path.name, False, verified)
         now = path.stat()
         if (st.st_ino, st.st_mtime_ns, st.st_size) != (
             now.st_ino,
@@ -159,6 +234,10 @@ def upload(path):
             now.st_size,
         ):
             raise ValueError("File changed during transfer")
+        if verified:
+            send(s, 1)
+        if num(s):
+            raise ValueError("XP could not finish writing. Check disk space.")
         path.rename(unique(folder(ROOT / "Sent") / path.name))
 
 
@@ -171,7 +250,7 @@ def relative(name, backup):
     ):
         raise ValueError("Invalid path")
     if backup:
-        if len(parts) < 2 or parts[0] not in ("0", "1", "2", "3"):
+        if len(parts) < 2 or parts[0] not in tuple(map(str, range(len(SAVES)))):
             raise ValueError("Unknown save folder")
         parts[0] = SAVES[int(parts[0])]
     elif len(parts) != 1:
@@ -179,12 +258,14 @@ def relative(name, backup):
     return Path(*parts)
 
 
-def receive(backup):
+def receive(backup, verified=None):
+    if verified is None:
+        verified = verified_peer()
     base = folder(ROOT / "Backups" if backup else QUEUE / "From XP")
     manifest = load(ROOT / "manifest.json") if backup else {}
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H-%M-%S")
     changes = 0
-    with channel(4 if backup else 3) as s:
+    with channel((4 if backup else 3) + (31 if verified else 0)) as s:
         while units := num(s):
             if units > 260:
                 raise ValueError("Invalid name length")
@@ -207,15 +288,7 @@ def receive(backup):
             else:
                 dest = unique(base / rel)
             send(s, 1)
-            with tempfile.NamedTemporaryFile(dir=dest.parent) as tmp:
-                left = size
-                while left:
-                    block = read(s, min(65536, left))
-                    tmp.write(block)
-                    left -= len(block)
-                tmp.flush()
-                os.fsync(tmp.fileno())
-                os.link(tmp.name, dest)
+            download(s, dest, rel, size, backup, verified)
             if backup:
                 manifest[str(rel)] = signature + [stamp]
             changes += 1
@@ -235,18 +308,41 @@ def receive(backup):
     return changes
 
 
-def sync(force=False):
+def diagnose(exc):
+    if isinstance(exc, ssl.SSLError):
+        return "Pairing failed. Check both installations belong to the same pair."
+    if isinstance(exc, ConnectionRefusedError):
+        return "Open RetroBridge on XP and check the paired IP address."
+    if isinstance(exc, (TimeoutError, ConnectionError)):
+        return "Connection lost. Check Wi-Fi and the scoped TCP 42672 exception. Retrying automatically."
+    return str(exc)
+
+
+def sync(force=False, background=False):
     with (ROOT / "sync.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | (fcntl.LOCK_NB if background else 0))
+        except BlockingIOError:
+            return load(ROOT / "state.json")
         state = {"online": False, "error": "", "games": []}
         try:
             check_network()
             mask = probe()
+            verified = verified_peer()
+            state["verified"] = verified
+            titles = GAMES.copy()
+            if verified and mask >> 8:
+                with channel(36) as sock:
+                    for i in range(4):
+                        units = num(sock)
+                        if units >= 260:
+                            raise ValueError("Invalid game name")
+                        titles.append(read(sock, units*2).decode("utf-16le") or f"Game {i+1}")
             state.update(
                 online=True,
                 games=[
                     {"id": i, "title": g}
-                    for i, g in enumerate(GAMES)
+                    for i, g in enumerate(titles)
                     if mask & (1 << i)
                 ],
             )
@@ -259,11 +355,13 @@ def sync(force=False):
                 if path.name.startswith("."):
                     continue
                 try:
-                    upload(path)
+                    upload(path, verified)
                 except (OSError, ValueError) as e:
-                    errors.append(f"{path.name}: {e}")
+                    if isinstance(e, (ConnectionError, TimeoutError, ssl.SSLError)):
+                        raise
+                    errors.append(f"{path.name}: {diagnose(e)}")
             try:
-                receive(False)
+                receive(False, verified)
             except (OSError, ValueError) as e:
                 errors.append(str(e))
             last = load(ROOT / "backup.json").get("time", 0)
@@ -272,7 +370,7 @@ def sync(force=False):
                 requested = num(s) == 1
             if requested or force or time.time() - last >= 1800:
                 try:
-                    receive(True)
+                    receive(True, verified)
                     if requested:
                         with channel(9) as s:
                             num(s)
@@ -284,7 +382,8 @@ def sync(force=False):
             state["error"] = " · ".join(errors)[:300]
         except (OSError, ValueError, subprocess.SubprocessError) as e:
             state["online"] = False
-            state["error"] = str(e)
+            state["error"] = diagnose(e)
+        (ROOT / "progress.json").unlink(missing_ok=True)
         state["time"] = int(time.time())
         state["backup"] = load(ROOT / "backup.json")
         atomic(ROOT / "state.json", state)
@@ -304,7 +403,7 @@ def command(action):
         return
     if action.startswith("game-"):
         idx = int(action[5:])
-        if not 0 <= idx < len(GAMES):
+        if not 0 <= idx < len(GAMES) + 4:
             raise ValueError("Unknown game")
         with channel(5) as s:
             send(s, idx)
@@ -374,12 +473,14 @@ def main():
         check_network()
         probe()
     elif action == "poll":
-        if time.time() - load(ROOT / "state.json").get("time", 0) >= 9:
-            sync()
+        state = load(ROOT / "state.json")
+        age = time.time() - state.get("time", 0)
+        if age < 0 or age >= (9 if state.get("online") else 2):
+            sync(background=True)
     elif action == "daemon":
         while True:
             state = sync()
-            time.sleep(10 if state["online"] else 20)
+            time.sleep(10 if state["online"] else 2)
     elif action in ("backup", "sync"):
         state = sync(action == "backup")
         print(json.dumps(state))

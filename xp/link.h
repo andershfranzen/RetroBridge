@@ -18,3 +18,5 @@ extern WCHAR rbLocal[16], rbPeer[16], rbComputer[MAX_COMPUTERNAME_LENGTH+1];
 extern DWORD rbAddress, rbSource;
 BOOL rbLoad(BYTE *key);
 BOOL rbImport(LPCWSTR exe, BOOL rollback);
+BOOL libraryPath(BOOL save, int i, WCHAR *path);
+BOOL librarySet(BOOL save, int i, WCHAR *path);

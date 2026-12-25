@@ -54,14 +54,14 @@ def present(state):
         else "retrobridge-community",
         label,
     )
-    GLib.timeout_add_seconds(10 if online else 20, poll)
+    GLib.timeout_add_seconds(10 if online else 2, poll)
     return False
 
 
 def poll():
     def work():
         try:
-            state = agent.sync()
+            state = agent.sync(background=True)
         except Exception as exc:
             print("Sync unavailable:", exc, flush=True)
             state = {}

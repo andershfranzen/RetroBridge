@@ -13,6 +13,10 @@ RetroBridge pairs one Linux desktop with one Windows XP SP3 **32-bit** PC on you
 > [!IMPORTANT]
 > **Community preview · 0.5.1** — Windows XP is unsupported. Use a trusted, isolated LAN with stable addresses. Keep XP off the Internet and never forward its ports. Back up files you care about before testing.
 
+## Testing 0.6.0
+
+This development version adds resumable, verified transfers, a native XP setup and maintenance wizard, hardware history, custom game and save slots, and Linux rollback. The linked 0.5.1 download predates these changes. See the [preview guide](docs/guide.md#whats-new-in-the-060-preview) and [release checklist](docs/release.md).
+
 ## Inside the bridge
 
 | On your desk | What you can do |

@@ -79,7 +79,10 @@ static BOOL readnum(Channel *c, DWORD *v) {
   *v = ntohl(*v);
   return TRUE;
 }
+#include "library.inc"
 BOOL gamePath(DWORD id, WCHAR *path) {
+  if (id >= 8)
+    return id < 12 && libraryPath(FALSE, id - 8, path);
   return id < COUNT(games) &&
          SUCCEEDED(SHGetFolderPathW(NULL, CSIDL_COMMON_DESKTOPDIRECTORY, NULL,
                                     0, path)) &&
@@ -89,7 +92,7 @@ BOOL gamePath(DWORD id, WCHAR *path) {
 static DWORD gamesMask(void) {
   WCHAR path[MAX_PATH];
   DWORD mask = 0;
-  for (unsigned i = 0; i < COUNT(games); i++)
+  for (unsigned i = 0; i < 12; i++)
     if (gamePath(i, path))
       mask |= 1u << i;
   return mask;
@@ -136,7 +139,8 @@ static BOOL safeName(WCHAR *name) {
   }
   return TRUE;
 }
-static void put(Channel *c) {
+#include "transfer.inc"
+static void put(Channel *c, BOOL verified) {
   WCHAR folder[MAX_PATH], dest[MAX_PATH], tmp[MAX_PATH], name[MAX_PATH];
   DWORD n, size;
   if (!readnum(c, &n) || !n || n > 180 || !io(c, name, 2 * n, FALSE) ||
@@ -157,6 +161,30 @@ static void put(Channel *c) {
     number(c, 3);
     return;
   }
+  if (verified) {
+    if (!partialPath(tmp, name)) {
+      number(c, 2);
+      return;
+    }
+    HANDLE f = CreateFileW(tmp, GENERIC_READ | GENERIC_WRITE, 0, NULL,
+                           OPEN_ALWAYS, FILE_FLAG_OPEN_REPARSE_POINT, NULL);
+    BY_HANDLE_FILE_INFORMATION info;
+    if (f == INVALID_HANDLE_VALUE || !GetFileInformationByHandle(f, &info) ||
+        info.nNumberOfLinks != 1 || info.nFileSizeHigh ||
+        (info.dwFileAttributes &
+         (FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT))) {
+      if (f != INVALID_HANDLE_VALUE)
+        CloseHandle(f);
+      number(c, 2);
+      return;
+    }
+    BOOL ok = number(c, 0) && blocks(c, f, size, TRUE) && FlushFileBuffers(f);
+    DWORD commit;
+    ok = ok && readnum(c, &commit) && commit == 1;
+    CloseHandle(f);
+    number(c, ok && MoveFileExW(tmp, dest, MOVEFILE_WRITE_THROUGH) ? 0 : 2);
+    return;
+  }
   if (!GetTempFileNameW(folder, L"rbt", 0, tmp)) {
     number(c, 2);
     return;
@@ -174,7 +202,7 @@ static void put(Channel *c) {
   number(c, ok ? 0 : 2);
 }
 static BOOL walk(Channel *c, LPCWSTR base, LPCWSTR prefix, BOOL queue,
-                 int depth) {
+                 int depth, BOOL verified) {
   if (depth > 12)
     return FALSE;
   WCHAR path[MAX_PATH], rel[MAX_PATH];
@@ -188,6 +216,8 @@ static BOOL walk(Channel *c, LPCWSTR base, LPCWSTR prefix, BOOL queue,
   BOOL ok = TRUE;
   do {
     if (*data.cFileName == '.' ||
+        !lstrcmpiW(data.cFileName, L"RetroBridge.pair") ||
+        !lstrcmpiW(data.cFileName, L"RetroBridge.key") ||
         (data.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
       continue;
     lstrcpyW(path, base);
@@ -198,8 +228,8 @@ static BOOL walk(Channel *c, LPCWSTR base, LPCWSTR prefix, BOOL queue,
       break;
     }
     if (data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-      if (!queue &&
-          (!add(rel, L"/") || !walk(c, path, rel, FALSE, depth + 1))) {
+      if (!queue && (!add(rel, L"/") ||
+                     !walk(c, path, rel, FALSE, depth + 1, verified))) {
         ok = FALSE;
         break;
       }
@@ -229,7 +259,8 @@ static BOOL walk(Channel *c, LPCWSTR base, LPCWSTR prefix, BOOL queue,
          !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
          !info.nFileSizeHigh && info.nFileSizeLow == data.nFileSizeLow &&
          CompareFileTime(&info.ftLastWriteTime, &data.ftLastWriteTime) == 0 &&
-         stream(c, f, data.nFileSizeLow, FALSE);
+         (verified ? blocks(c, f, data.nFileSizeLow, FALSE)
+                   : stream(c, f, data.nFileSizeLow, FALSE));
     CloseHandle(f);
     if (!ok || !readnum(c, &answer) || answer != 1) {
       ok = FALSE;
@@ -319,25 +350,48 @@ static void request(Channel *c, HWND owner) {
     number(c, gamesMask());
     return;
   }
-  if (op == 2) {
-    put(c);
+  if (op == 36) {
+    for (int i = 0; i < 4; i++) {
+      LPCWSTR name = L"";
+      if (libraryPath(FALSE, i, path)) {
+        name = path;
+        for (WCHAR *p = path; *p; p++)
+          if (*p == L'\\')
+            name = p + 1;
+      }
+      DWORD n = lstrlenW(name);
+      if (!number(c, n) || !io(c, (void *)name, 2 * n, TRUE))
+        return;
+    }
     return;
   }
-  if (op == 3) {
-    if (rbFolder(path, L"\\Outbox") && walk(c, path, L"", TRUE, 0))
+  if (op == 32) {
+    number(c, 0x52420600);
+    return;
+  }
+  if (op == 2 || op == 33) {
+    put(c, op == 33);
+    return;
+  }
+  if (op == 3 || op == 34) {
+    if (rbFolder(path, L"\\Outbox") && walk(c, path, L"", TRUE, 0, op == 34))
       number(c, 0);
     return;
   }
-  if (op == 4) {
+  if (op == 4 || op == 35) {
     DWORD count = 0;
-    for (unsigned i = 0; i < COUNT(saves); i++) {
-      if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, path)) ||
-          !add(path, L"\\") || !add(path, saves[i]))
+    for (unsigned i = 0; i < (op == 35 ? 8 : COUNT(saves)); i++) {
+      if (i >= 4) {
+        if (!libraryPath(TRUE, i - 4, path))
+          continue;
+      } else if (FAILED(SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0,
+                                         path)) ||
+                 !add(path, L"\\") || !add(path, saves[i]))
         return;
       if (!directory(path))
         continue;
       WCHAR prefix[] = {L'0' + i, L'/', 0};
-      if (!walk(c, path, prefix, FALSE, 0))
+      if (!walk(c, path, prefix, FALSE, 0, op == 35))
         return;
       count++;
     }
@@ -403,7 +457,7 @@ DWORD WINAPI rbServer(LPVOID owner) {
     if (bind(server, (struct sockaddr *)&addr, sizeof(addr)) ||
         listen(server, 4)) {
       closesocket(server);
-      Sleep(10000);
+      Sleep(1500);
       continue;
     }
     for (;;) {

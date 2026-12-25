@@ -1,0 +1,22 @@
+pkgname=retrobridge-community
+pkgver=0.6.0
+pkgrel=1
+pkgdesc='RetroBridge per-user installer for Linux and Windows XP'
+arch=(x86_64)
+url='https://github.com/andershfranzen/RetroBridge'
+license=(MIT Apache-2.0)
+depends=(qt6-base qt6-declarative qt6-svg 'python>=3.13' uv iproute2 coreutils)
+optdepends=('freerdp: XP Professional desktop' 'zenity: graphical prompts')
+options=(!strip !debug)
+source=("RetroBridge-Community-$pkgver-x86_64.tar.gz")
+# bin/formats writes the local build digest into its staged copy.
+sha256sums=('BUILD_DIGEST')
+
+package() {
+    cd "RetroBridge-Community-$pkgver-x86_64"
+    install -d "$pkgdir/usr/lib/$pkgname" "$pkgdir/usr/bin"
+    cp -a . "$pkgdir/usr/lib/$pkgname/"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    printf '%s\n' '#!/bin/bash' 'exec /usr/lib/retrobridge-community/install.sh' > "$pkgdir/usr/bin/retrobridge-install"
+    chmod 755 "$pkgdir/usr/bin/retrobridge-install"
+}

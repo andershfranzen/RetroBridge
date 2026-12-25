@@ -24,6 +24,15 @@ class ViewerTest(unittest.TestCase):
         self.press.button.button = 1
         self.key = SimpleNamespace(type=Gdk.EventType.KEY_PRESS, hardware_keycode=67)
 
+    def test_pause(self):
+        self.v.control.set_active(True)
+        self.v.pointer(None, self.press)
+        self.v.pause.set_active(True)
+        self.assertFalse(self.v.control.get_active())
+        self.assertFalse(self.v.held)
+        self.v.pause.set_active(False)
+        self.assertFalse(self.v.control.get_active())
+
     def test_view_only(self):
         self.v.pointer(None, self.press)
         self.v.key(None, self.key)

@@ -50,7 +50,6 @@
   "↓  From XP": "↓  From XP",
   "↑  Sent": "↑  Sent",
   "On XP, right-click a file and choose Send To → RetroBridge.": "On XP, right-click a file and choose Send To → RetroBridge.",
-  "Games open on Windows XP. Some require the physical display.": "Games open on Windows XP. Some require the physical display.",
   "Play": "Play",
   "Waiting for the XP library": "Waiting for the XP library",
   "Save history": "Save history",
@@ -88,5 +87,15 @@
   "Open folder": "Open folder",
   "Switch tabs": "Switch tabs",
   "Show or hide the shortcuts": "Show or hide the shortcuts",
-  "Quit": "Quit"
+  "Quit": "Quit",
+  "Pairing verified": "Pairing verified",
+  "Check Wi-Fi, XP sign-in and the firewall exception.": "Check Wi-Fi, XP sign-in and the firewall exception.",
+  "Test link": "Test link",
+  "Retry now": "Retry now",
+  "Choose custom games in Games on XP. Some need a physical display.": "Choose custom games in Games on XP. Some need a physical display.",
+  "Start tray at login": "Start tray at login",
+  "Disable tray": "Disable tray",
+  "Check updates": "Check updates",
+  "Tray enabled": "Tray enabled",
+  "Tray disabled": "Tray disabled"
 }

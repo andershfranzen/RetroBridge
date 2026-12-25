@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+[[ -f /run/.containerenv || -f /.dockerenv ]] || { echo "Run inside a disposable Debian container"; exit 1; }
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y --no-install-recommends build-essential qt6-base-dev qt6-declarative-dev qt6-svg-dev qt6-svg-plugins cmake qml6-module-qtquick{,-controls,-layouts,-templates,-window,-dialogs} qml6-module-qtqml{,-workerscript,-models} python3 iproute2
+bin/build
+ctest --test-dir build --output-on-failure
+/usr/bin/python3 tests/pair_test.py
+/usr/bin/python3 tests/reliability_test.py
+/usr/bin/python3 -c 'import ssl; assert ssl.HAS_PSK'

@@ -17,17 +17,35 @@ else
     echo 'Install uv or python3-pip and retry.'; exit 1; }
 fi
 /usr/bin/python3 -I -c 'import sys;sys.path.insert(0,sys.argv[1]);from mcp import ClientSession;from mcp.server.fastmcp import FastMCP' "$tmp"
+save_previous() {
+  [[ -x $HOME/.local/bin/retrobridge-community && -d $HOME/.local/lib/retrobridge-community ]] || return 0
+  local base="$HOME/.local/share/retrobridge-rollback"
+  mkdir -p "$base"
+  local stage
+  stage=$(mktemp -d "$base/.save-XXXXXX")
+  (
+    cd "$HOME/.local"
+    for target in bin/retrobridge-{community,mcp,update,rollback} lib/retrobridge-community share/applications/retrobridge-community.desktop share/icons/hicolor/scalable/apps/retrobridge-community.svg share/licenses/retrobridge-community share/systemd/user/retrobridge-community{,-display}.service; do
+      if [[ -e $target ]]; then cp -a --parents "$target" "$stage"; fi
+    done
+  )
+  if [[ -d $base/previous ]]; then mv "$base/previous" "$stage.old"; fi
+  mv "$stage" "$base/previous"
+  rm -rf -- "$stage.old"
+}
 if [[ -f SHA256SUMS ]]; then
   if ! ldd app/bin/retrobridge-community > /dev/null 2>&1 || ldd app/bin/retrobridge-community 2>&1 | grep 'not found'; then
     echo "Install Qt 6 Quick and Controls, or build from source for your distribution."
     exit 1
   fi
   mkdir -p "$HOME/.local"
+  save_previous
   cp -R app/. "$HOME/.local/"
 else
   [[ -f build/RetroBridge.exe && -f build/SystemTools.exe ]] || { bin/bootstrap-xp; bin/xp; }
   bin/build
   ctest --test-dir build --output-on-failure
+  save_previous
   cmake --install build --prefix "$HOME/.local"
 fi
 if [[ -d "$sdk" ]]; then mv "$sdk" "$tmp.previous"; fi

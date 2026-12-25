@@ -1,0 +1,49 @@
+#!/bin/bash
+# Build two per-user installer wrappers around the same tested Linux archive.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+[[ $(uname -m) == x86_64 ]]
+root=$PWD
+version=0.6.0
+name=RetroBridge-Community-$version-x86_64
+archive="$PWD/build/$name.tar.gz"
+[[ -s $archive ]] || bin/package
+work=$(mktemp -d /tmp/retrobridge-formats-XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+cd "$work"
+cp "$archive" .
+sed "s/BUILD_DIGEST/$(sha256sum "$archive" | cut -d' ' -f1)/" "$root/packaging/PKGBUILD" >PKGBUILD
+PKGDEST="$root/build" makepkg --force --clean --noconfirm
+fetch() {
+  local url=$1 file=$2 digest=$3
+  [[ -s $file ]] || curl --fail --location --proto '=https' --retry 2 -o "$file" "$url"
+  echo "$digest  $file" | sha256sum -c -
+}
+tool="$root/build/appimagetool"
+runtime="$root/build/appimage-runtime"
+fetch https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage "$tool" e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
+fetch https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 "$runtime" 617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
+chmod +x "$tool"
+mkdir AppDir
+tar -xzf "$archive" --strip-components=1 -C AppDir
+cp "$root/share/retrobridge.svg" AppDir/retrobridge.svg
+cat >AppDir/retrobridge.desktop <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=RetroBridge Setup
+Exec=AppRun
+Icon=retrobridge
+Terminal=true
+Categories=Network;
+DESKTOP
+cat >AppDir/AppRun <<'RUN'
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")"
+if [[ ${1:-} == --verify ]]; then exec sha256sum --quiet -c SHA256SUMS; fi
+./install.sh
+exec "$HOME/.local/bin/retrobridge-community"
+RUN
+chmod +x AppDir/AppRun
+ARCH=x86_64 "$tool" --appimage-extract-and-run --runtime-file "$runtime" AppDir "$root/build/$name-Setup.AppImage"
+"$root/build/$name-Setup.AppImage" --appimage-extract-and-run --verify

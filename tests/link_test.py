@@ -22,7 +22,13 @@ with tempfile.TemporaryDirectory() as tmp:
     (a.ROOT / "pair.key").write_bytes(
         (user / "AppData/Local/RetroBridge.pair").read_bytes()[12:]
     )
-    print("Paired", a.probe())
+    import runpy
+    soak = runpy.run_path(str(Path(__file__).resolve().parents[1] / "bin/soak"))
+    soak["run"](a, 3, 1)
+    assert a.probe() & 256
+    with a.channel(36) as sock:
+        assert a.read(sock, a.num(sock)*2).decode("utf-16le") == "SampleGame.exe"
+        assert [a.num(sock) for _ in range(3)] == [0,0,0]
     with a.channel(23) as s:
         assert a.num(s) == 0x52420501
     import system_report as systems
@@ -165,10 +171,31 @@ with tempfile.TemporaryDirectory() as tmp:
     print("Explicit app grant and revocation passed")
     d.close()
     print("Request rejection, approval, read-back and rollback passed")
-    msg = os.urandom(183456)
+    msg = os.urandom(a.BLOCK * 3 + 17)
     file = a.QUEUE / "To XP" / ("Å-" + os.urandom(3).hex() + ".bin")
     file.write_bytes(msg)
+    # Interrupt after two blocks and damage one of them on disk.
+    import hashlib
+    assert a.verified_peer()
+    with a.channel(33) as sock:
+        name = file.name.encode("utf-16le")
+        a.send(sock, len(name)//2)
+        sock.sendall(name)
+        a.send(sock, len(msg))
+        assert a.num(sock) == 0
+        for offset in (0, a.BLOCK):
+            piece = msg[offset:offset+a.BLOCK]
+            sock.sendall(hashlib.sha256(piece).digest())
+            assert a.num(sock) == 1
+            sock.sendall(piece)
+        sock.sendall(hashlib.sha256(msg[2*a.BLOCK:3*a.BLOCK]).digest())
+        assert a.num(sock) == 1
+    time.sleep(.2)
+    part = next(prefix.rglob("*.part"))
+    with part.open("r+b") as h:
+        h.write(b"!" if msg[0] != 33 else b"?")
     a.upload(file)
+    assert a.load(a.ROOT/"progress.json")["reused"] == a.BLOCK
     incoming = next(
         x
         for x in user.parent.parent.parent.rglob(file.name)
@@ -185,13 +212,18 @@ with tempfile.TemporaryDirectory() as tmp:
     out = incoming.parent.parent / "Outbox"
     out.mkdir(exist_ok=True)
     incoming.rename(out / file.name)
+    stage = a.folder(a.QUEUE / "From XP" / ".partial")
+    (stage / hashlib.sha256(os.fsencode(file.name)).hexdigest()).write_bytes(msg[:a.BLOCK]+b"broken")
     a.receive(False)
+    assert a.load(a.ROOT/"progress.json")["reused"] == a.BLOCK
+    print("Interrupted transfer recovery, damaged block repair and download resume passed")
     assert (a.QUEUE / "From XP" / file.name).read_bytes() == msg
     print("Received", len(msg))
     save = prefix / "drive_c/Program Files (x86)/Zoo Tycoon/Saved Games"
     save.mkdir(parents=True, exist_ok=True)
     (save / "sample.zoo").write_bytes(msg)
     assert a.receive(True) >= 1
+    assert next((a.ROOT/"Backups").rglob("sample.sav")).read_bytes() == b"custom save"
     assert a.receive(True) == 0
     assert next((a.ROOT / "Backups").rglob("sample.zoo")).read_bytes() == msg
     for name in ("../oops", "1/../../oops", "/tmp/evil", "1/a\\b"):

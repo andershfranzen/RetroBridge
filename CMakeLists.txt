@@ -46,3 +46,5 @@ install(PROGRAMS link/private link/desktop DESTINATION lib/retrobridge-community
 install(FILES share/retrobridge.service DESTINATION share/systemd/user RENAME retrobridge-community.service)
 install(FILES share/retrobridge-display.service DESTINATION share/systemd/user RENAME retrobridge-community-display.service)
 install(PROGRAMS link/retrobridge-mcp DESTINATION bin)
+install(PROGRAMS link/releases.py DESTINATION bin RENAME retrobridge-update)
+install(PROGRAMS bin/retrobridge-rollback DESTINATION bin)

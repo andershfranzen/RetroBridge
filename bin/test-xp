@@ -37,9 +37,23 @@ printf updated > "test file.txt"
 if wine "$exe" "C:\\test file.txt"; then exit 1; fi
 grep -qx original "Transfer/test file.txt"
 cmp "$kit/RetroBridge.pair" "$WINEPREFIX/drive_c/users/$USER/AppData/Local/RetroBridge.pair"
+wine "$exe" --test-update
+cmp "$installed.previous" "$installed"
+mkdir -p "$WINEPREFIX/drive_c/CustomSaves"
+printf "custom save" >"$WINEPREFIX/drive_c/CustomSaves/sample.sav"
+cp "$installed" "$WINEPREFIX/drive_c/SampleGame.exe"
+wine reg add "HKCU\Software\RetroBridge\Library" /v Game0 /d "C:\SampleGame.exe" /f
+wine reg add "HKCU\Software\RetroBridge\Library" /v Save0 /d "C:\CustomSaves" /f
 wine "$installed" --startup &
 sleep 2
 cd "$project"
 RB_ISOLATED_XVFB="$DISPLAY" /usr/bin/python3 tests/link_test.py "$WINEPREFIX"
-echo "Setup, status marker, copy and duplicate protection passed."
+wineserver -k
+wineserver -w
+wine "$exe" --test-remove
+test ! -e "$installed"
+test ! -e "$shortcut"
+test ! -e "$WINEPREFIX/drive_c/users/$USER/AppData/Local/RetroBridge.pair"
+test -s "$WINEPREFIX/drive_c/CustomSaves/sample.sav"
+echo "Setup, update, uninstall, status marker, copy and duplicate protection passed."
 '

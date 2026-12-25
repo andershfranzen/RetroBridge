@@ -30,7 +30,15 @@ class Viewer(Gtk.Window):
             | Gdk.EventMask.SCROLL_MASK
         )
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        box.pack_start(self.control, False, False, 6)
+        bar = Gtk.Box(spacing=10)
+        bar.pack_start(self.control, True, True, 0)
+        self.pause = Gtk.ToggleButton(label="Pause view")
+        self.pause.connect("toggled", self.toggle_pause)
+        bar.pack_start(self.pause, False, False, 0)
+        self.full = Gtk.ToggleButton(label="Full screen")
+        self.full.connect("toggled", lambda b: self.fullscreen() if b.get_active() else self.unfullscreen())
+        bar.pack_start(self.full, False, False, 0)
+        box.pack_start(bar, False, False, 6)
         box.pack_start(self.area, True, True, 0)
         self.add(box)
         self.area.connect("draw", self.draw)
@@ -39,10 +47,17 @@ class Viewer(Gtk.Window):
         self.connect("key-release-event", self.key)
         self.connect("focus-out-event", self.release)
         self.connect("destroy", self.close_view)
-        GLib.timeout_add(67, self.tick)
+        self.timer = GLib.timeout_add(67, self.tick)
+
+    def toggle_pause(self, button):
+        paused = button.get_active()
+        self.control.set_active(False)
+        self.control.set_sensitive(not paused)
+        button.set_label("Resume view" if paused else "Pause view")
+        self.area.queue_draw()
 
     def tick(self):
-        if self.area.get_mapped():
+        if self.area.get_mapped() and not self.pause.get_active():
             self.area.queue_draw()
         return True
 
@@ -55,6 +70,10 @@ class Viewer(Gtk.Window):
         return scale, (width - 1280 * scale) / 2, (height - 800 * scale) / 2
 
     def draw(self, area, cr):
+        if self.pause.get_active():
+            cr.set_source_rgb(0.05, 0.05, 0.05)
+            cr.paint()
+            return
         try:
             frame = self.w.get_image(0, 0, 1280, 800, X.ZPixmap, 0xFFFFFFFF)
         except (error.XError, error.ConnectionClosedError, OSError):
@@ -98,6 +117,7 @@ class Viewer(Gtk.Window):
 
     def close_view(self, *args):
         self.release()
+        GLib.source_remove(self.timer)
         Gtk.main_quit()
 
     def key(self, widget, event):

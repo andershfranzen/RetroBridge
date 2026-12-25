@@ -2,15 +2,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 bin/xp
+test "$(stat -c %s build/RetroBridge.exe)" -lt 1048576
 bin/build
 ctest --test-dir build --output-on-failure
 /usr/bin/python3 tests/pair_test.py
-target=RetroBridge-Community-0.5.1-$(uname -m)
+/usr/bin/python3 tests/reliability_test.py
+target=RetroBridge-Community-0.6.0-$(uname -m)
 stage=$(mktemp -d "$PWD/build/pkg-XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 cmake --install build --prefix "$stage/$target/app"
 cp install.sh README.md LICENSE requirements.txt "$stage/$target"
 cp -R docs "$stage/$target/"
+mkdir "$stage/$target/packaging"
+cp packaging/test-debian "$stage/$target/packaging/"
 cp build/tls/LICENSE "$stage/$target/MBEDTLS-LICENSE"
 (cd "$stage/$target" && find app requirements.txt -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 tar --owner=0 --group=0 --numeric-owner -C "$stage" -czf "build/$target.tar.gz" "$target"

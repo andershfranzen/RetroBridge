@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work=$(mktemp -d "$PWD/build/install-check-XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+export HOME="$work/home" RB_TEST_INSTALL=1 QT_QPA_PLATFORM=offscreen
+mkdir "$HOME" "$work/current"
+tar -xzf build/RetroBridge-Community-0.6.0-x86_64.tar.gz -C "$work/current" --strip-components=1
+"$work/current/install.sh"
+lib="$HOME/.local/lib/retrobridge-community"
+OMARCHY_LOOK_SCREENSHOT="$work/window.png" QT_QUICK_BACKEND=software "$HOME/.local/bin/retrobridge-community"
+test -s "$work/window.png"
+/usr/bin/python3 tests/mcp_test.py "$lib/protocol.py"
+echo "marker" >> "$lib/agent.py"
+mkdir -p "$HOME/RetroBridge Files/To XP"
+echo keep >"$HOME/RetroBridge Files/To XP/test.txt"
+"$work/current/install.sh"
+! grep -qx marker "$lib/agent.py"
+"$HOME/.local/bin/retrobridge-rollback" --confirm
+grep -qx marker "$lib/agent.py"
+grep -qx keep "$HOME/RetroBridge Files/To XP/test.txt"
+echo "Disposable install, SDK, update and rollback passed"

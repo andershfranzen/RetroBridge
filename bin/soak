@@ -1,0 +1,56 @@
+#!/usr/bin/python3
+"""Read only live process counters from the configured Community pair."""
+import argparse
+import json
+from pathlib import Path
+import sys
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "link"))
+import agent
+import system_report
+
+
+def sample(peer):
+    peer.section_reads = True
+    report, _ = system_report.live(peer, "system")
+    metrics = {row["metric"]: row["value"] for row in report["system"]}
+    return {key: metrics[key] for key in ("bridge_instance", "bridge_cpu_1024ticks",
+                                         "bridge_working_set_kib", "logical_processors")}
+
+
+def run(peer, seconds, interval):
+    start = previous = time.monotonic()
+    baseline = last = sample(peer)
+    peak = last["bridge_working_set_kib"]
+    cpu = 0
+    while True:
+        time.sleep(min(interval, max(0, start + seconds - time.monotonic())))
+        current = sample(peer)
+        now = time.monotonic()
+        if now - previous > interval+30 or current["bridge_instance"] != baseline["bridge_instance"]:
+            raise RuntimeError("Missed sample or connector restarted")
+        cpu += (current["bridge_cpu_1024ticks"]-last["bridge_cpu_1024ticks"]) % 2**32
+        peak = max(peak, current["bridge_working_set_kib"])
+        elapsed = now-start
+        percent = cpu * .01024 / elapsed / current["logical_processors"]
+        print(json.dumps(dict(seconds=round(elapsed, 2), peak_kib=peak,
+                              average_cpu_percent=round(percent, 4))), flush=True)
+        if elapsed >= seconds:
+            return peak < 5120 and percent < .5
+        previous, last = now, current
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seconds", type=int, default=604800)
+    parser.add_argument("--interval", type=int, default=60)
+    args = parser.parse_args()
+    if args.seconds < 1 or not 1 <= args.interval <= 300:
+        parser.error("Use positive seconds and a sampling interval of 1–300 seconds.")
+    if not agent.CONFIG:
+        parser.error("Pair a Community connector first.")
+    agent.check_network()
+    if not agent.verified_peer():
+        parser.error("Upgrade the XP companion to 0.6.0 first.")
+    sys.exit(0 if run(agent, args.seconds, args.interval) else 1)

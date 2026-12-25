@@ -435,8 +435,9 @@ private slots:
         Theme theme(dir.path());
         Backend backend(nullptr,dir.path());
 
-        QQmlApplicationEngine engine;
+        Mcp mcp;
         QStringList warnings;
+        QQmlApplicationEngine engine;
         connect(&engine, &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
             for (const auto &error : errors)
                 warnings << error.toString();
@@ -444,7 +445,7 @@ private slots:
         engine.rootContext()->setContextProperty("translator", &translator);
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("backend", &backend);
-        Mcp mcp; engine.rootContext()->setContextProperty("mcp", &mcp);
+        engine.rootContext()->setContextProperty("mcp", &mcp);
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());

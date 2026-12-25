@@ -52,6 +52,10 @@ Backend::Backend(QObject *parent, QString path)
     connect(&automatic, &QTimer::timeout, this, [this] {
       if (state == "offline" && status()["online"].toBool())
         refresh(false);
+      auto age = QDateTime::currentSecsSinceEpoch() -
+                 cached.value("time").toLongLong();
+      if (cached.value("online").toBool() && age >= 0 && age < 9)
+        return;
       if (sync.state() == QProcess::NotRunning && operation.isEmpty())
         sync.start(
             "/usr/bin/python3",
@@ -72,6 +76,9 @@ Backend::Backend(QObject *parent, QString path)
             operation.clear();
             if (sessionChange)
               refresh(false);
+            if (result == "updates")
+              result =
+                  QString::fromUtf8(worker.readAllStandardOutput()).trimmed();
             worker.readAll();
             worker.readAllStandardError();
             readState();
@@ -188,7 +195,7 @@ void Backend::loadProfile() {
     if (valid(p) && !watcher.directories().contains(p))
       watcher.addPath(p);
   if (!automatic.isActive()) {
-    automatic.start(12000);
+    automatic.start(2500);
     QTimer::singleShot(0, this, [this] {
       QMetaObject::invokeMethod(&automatic, "timeout");
       refresh(false);
@@ -232,6 +239,7 @@ bool Backend::copyOne(const QUrl &url, const QString &path) {
   QFileInfo src(url.toLocalFile());
   struct stat st{};
   if (src.fileName().compare("RetroBridge.pair", Qt::CaseInsensitive) == 0 ||
+      src.fileName().compare("RetroBridge.key", Qt::CaseInsensitive) == 0 ||
       src.isSymLink() || src.isHidden() ||
       stat(QFile::encodeName(src.filePath()), &st) || !S_ISREG(st.st_mode))
     return false;
@@ -304,14 +312,24 @@ void Backend::readState() {
 }
 QVariantMap Backend::status() const {
   auto data = cached;
-  data["online"] = stale.isActive() && cached.value("online").toBool();
+  QFile progress(root + "/progress.json");
+  if (progress.open(QIODevice::ReadOnly)) {
+    auto item =
+        QJsonDocument::fromJson(progress.read(4096)).toVariant().toMap();
+    auto age = QDateTime::currentSecsSinceEpoch() - item["time"].toLongLong();
+    if (age >= 0 && age < 25)
+      data["progress"] = item;
+  }
+  data["online"] = (stale.isActive() || data.contains("progress")) &&
+                   cached.value("online").toBool();
   data["remember"] = QFileInfo::exists(root + "/remember");
   data["clipboard"] = QFileInfo::exists(root + "/clipboard");
   return data;
 }
 void Backend::act(const QString &action) {
   static const QRegularExpression allowed(
-      "^(game-[0-7]|restart|shutdown|wake|sync|backup|clipboard|forget|"
+      "^(game-([0-9]|1[01])|restart|shutdown|wake|updates|tray-on|tray-off|"
+      "verify|sync|backup|clipboard|forget|"
       "remember|private-start|private-stop)$");
   if (sandbox || worker.state() != QProcess::NotRunning ||
       !allowed.match(action).hasMatch())
@@ -319,6 +337,17 @@ void Backend::act(const QString &action) {
   operation = action;
   result.clear();
   emit updated();
+  if (action == "updates") {
+    worker.start(QDir::homePath() + "/.local/bin/retrobridge-update",
+                 QStringList{});
+    return;
+  }
+  if (action.startsWith("tray-")) {
+    worker.start("systemctl",
+                 {"--user", action == "tray-on" ? "enable" : "disable", "--now",
+                  "retrobridge-community.service"});
+    return;
+  }
   if (action.startsWith("private-")) {
     worker.start(QDir::homePath() + "/.local/lib/retrobridge-community/private",
                  {action.mid(8)});

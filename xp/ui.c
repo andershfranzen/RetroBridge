@@ -153,6 +153,8 @@ static int selected(void) {
   return (int)item.lParam;
 }
 static BOOL savePath(int i, WCHAR *path) {
+  if (i >= 4)
+    return libraryPath(TRUE, i - 4, path);
   if (i < 0 || i > 3 ||
       FAILED(SHGetFolderPathW(NULL, CSIDL_PROGRAM_FILES, NULL, 0, path)) ||
       lstrlenW(path) + lstrlenW(saves[i]) + 2 > MAX_PATH)
@@ -212,12 +214,20 @@ static void loadRows(void) {
     for (int i = 0; i < 8; i++)
       if (gamePath(i, path))
         row(games[i], L"Installed", i);
-    if (!ListView_GetItemCount(table))
-      row(L"No supported game shortcuts found", L"", -1);
+    for (int i = 0; i < 4; i++) {
+      wsprintfW(value, L"Game slot %d", i + 1);
+      row(libraryPath(FALSE, i, path) ? path : L"Choose a game...", value,
+          i + 8);
+    }
   } else if (page == 2) {
     for (int i = 0; i < 4; i++)
       row(titles[i], savePath(i, path) ? L"Monitored" : L"Folder unavailable",
           i);
+    for (int i = 0; i < 4; i++) {
+      wsprintfW(value, L"Save slot %d", i + 1);
+      row(libraryPath(TRUE, i, path) ? path : L"Choose a save folder...", value,
+          i + 4);
+    }
     backupLabel(value);
     row(L"Last backup check", value, -1);
   } else {
@@ -261,7 +271,7 @@ static void switchPage(int p) {
       ShowWindow(box[i], SW_HIDE);
     InvalidateRect(panel, NULL, TRUE);
     if (p == 5)
-      status(L"CPU and memory update every second. Disk usage updates every 30 "
+      status(L"Graphs show 60 samples. Disk usage updates every 30 "
              L"seconds. Press F5 to refresh.");
     else
       status(L"F5 refreshes this view. The paired computer can request live "
@@ -270,8 +280,8 @@ static void switchPage(int p) {
   }
   LPCWSTR buttons[][4] = {
       {L"Send file...", L"Open folder", L"Refresh", NULL},
-      {L"Play game", L"Refresh", NULL, NULL},
-      {L"Back up now", L"Open saves", L"Refresh", NULL},
+      {L"Play game", L"Refresh", L"Choose game", L"Clear slot"},
+      {L"Back up now", L"Open saves", L"Choose folder", L"Clear slot"},
       {L"Refresh", L"RDP folder", L"Minimize to tray", NULL}};
   LPCWSTR headers[] = {L"File name", L"Game", L"Save location", L"Details"};
   for (int i = 0; i < 4; i++) {
@@ -372,6 +382,55 @@ static void action(int n) {
   if (page == 0 && n == 1) {
     if (rbFolder(path, folders[section]))
       openDir(path);
+    return;
+  }
+  if ((page == 1 || page == 2) && n >= 2) {
+    BOOL save = page == 2;
+    int slot = id - (save ? 4 : 8);
+    if (slot < 0 || slot > 3) {
+      status(L"Select one of the four custom slots first.");
+      return;
+    }
+    path[0] = 0;
+    if (n == 2 && save) {
+      BROWSEINFOW b = {0};
+      b.hwndOwner = panel;
+      b.lpszTitle = L"Choose a game save folder on a local disk";
+      b.ulFlags = BIF_RETURNONLYFSDIRS;
+      LPITEMIDLIST item = SHBrowseForFolderW(&b);
+      if (!item)
+        return;
+      BOOL ok = SHGetPathFromIDListW(item, path);
+      CoTaskMemFree(item);
+      if (!ok)
+        return;
+    } else if (n == 2) {
+      OPENFILENAMEW dialog = {0};
+      dialog.lStructSize = sizeof(dialog);
+      dialog.hwndOwner = panel;
+      dialog.lpstrFilter = L"Game executable\0*.exe\0";
+      dialog.lpstrFile = path;
+      dialog.nMaxFile = MAX_PATH;
+      dialog.Flags = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
+      if (!GetOpenFileNameW(&dialog))
+        return;
+    }
+    WCHAR prompt[512];
+    wsprintfW(prompt, L"%s\n\n%s",
+              n == 3 ? L"Clear this slot? Files will stay on disk."
+              : save ? L"Allow Linux to copy all files in this folder and its "
+                       L"subfolders?"
+                     : L"Allow your paired computer to launch this game?",
+              path);
+    if (MessageBoxW(panel, prompt, L"RetroBridge library",
+                    MB_YESNO | MB_DEFBUTTON2) != IDYES)
+      return;
+    if (!librarySet(save, slot, n == 3 ? NULL : path)) {
+      status(L"Choose a valid local game or save folder.");
+      return;
+    }
+    loadRows();
+    status(L"Library updated.");
     return;
   }
   if (page == 1 && n == 0) {

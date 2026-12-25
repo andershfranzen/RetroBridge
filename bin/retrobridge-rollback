@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$HOME/.local"
+backup=share/retrobridge-rollback/previous
+[[ -x $backup/bin/retrobridge-community && -d $backup/lib/retrobridge-community ]] || { echo "No previous installation saved."; exit 1; }
+[[ ${1:-} == --confirm ]] || { echo "Close the panel and tray, then run retrobridge-rollback --confirm to restore the previous installation."; exit 1; }
+# Restore only application files. Profiles, transfer queues and keyring stay put.
+stage=$(mktemp -d "$HOME/.local/.restore-XXXXXX")
+cp -a "$backup/." "$stage/"
+mv lib/retrobridge-community "$stage/current"
+mv "$stage/lib/retrobridge-community" lib/retrobridge-community || { mv "$stage/current" lib/retrobridge-community; exit 1; }
+cp -a "$stage/bin" "$stage/share" .
+rm -rf -- "$stage"
+systemctl --user daemon-reload 2>/dev/null || true
+echo "Previous application restored."

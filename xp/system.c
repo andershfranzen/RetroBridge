@@ -229,6 +229,12 @@ BOOL systemSection(WCHAR *out, int section, CpuSample *cpuSample) {
     int busy = sampleCPU(cpuSample);
     if (busy >= 0)
       metric(&r, L"cpu_load_percent", busy);
+    FILETIME born, exited, kernel, user;
+    if (GetProcessTimes(GetCurrentProcess(), &born, &exited, &kernel, &user)) {
+      // Fixed-point units avoid software 64-bit division on XP x86.
+      metric(&r, L"bridge_cpu_1024ticks", (DWORD)((ticks(kernel) + ticks(user)) >> 10));
+      metric(&r, L"bridge_instance", born.dwLowDateTime);
+    }
     PROCESS_MEMORY_COUNTERS proc;
     if (GetProcessMemoryInfo(GetCurrentProcess(), &proc, sizeof(proc)))
       metric(&r, L"bridge_working_set_kib", (DWORD)(proc.WorkingSetSize >> 10));

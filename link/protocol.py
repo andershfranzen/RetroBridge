@@ -170,6 +170,8 @@ def system_agent():
     import agent
 
     agent.check_network()
+    with agent.channel(23) as channel:
+        agent.section_reads = agent.num(channel) == 0x52420501
     return agent
 
 
