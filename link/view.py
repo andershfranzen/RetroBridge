@@ -121,14 +121,14 @@ class Viewer(Gtk.Window):
         if 0 <= px < 1280 and 0 <= py < 800:
             self.send(X.MotionNotify, x=int(px), y=int(py))
             if event.type == Gdk.EventType.BUTTON_PRESS:
-                self.button(X.ButtonRelease, event.button, True)
+                self.button(X.ButtonRelease, event.get_button()[1], True)
             elif event.type == Gdk.EventType.SCROLL:
                 code = 4 + int(event.direction)
                 if code <= 7:
                     self.send(X.ButtonPress, code)
                     self.send(X.ButtonRelease, code)
         if event.type == Gdk.EventType.BUTTON_RELEASE:
-            self.button(X.ButtonRelease, event.button, False)
+            self.button(X.ButtonRelease, event.get_button()[1], False)
         return True
 
 

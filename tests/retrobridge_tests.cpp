@@ -1,4 +1,5 @@
 #include <QDir>
+#include <QScopeGuard>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -169,6 +170,32 @@ class RetroBridgeTests : public QObject {
 
 private slots:
     void initTestCase() { QQuickStyle::setStyle("Material"); }
+    void persistentPermissions() {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        const auto oldHome = qgetenv("HOME");
+        const auto restore = qScopeGuard([&]{ qputenv("HOME",oldHome); });
+        qputenv("HOME",home.path().toUtf8());
+        QCOMPARE(QDir::homePath(),home.path());
+        const auto profile=home.path()+"/.local/share/retrobridge-community/";
+        QVERIFY(QDir().mkpath(profile));
+        QVERIFY(write(profile+"profile.json","{}"));
+        QVERIFY(write(profile+"pair.key",QByteArray(32,'a')));
+        {
+            Mcp client;
+            client.allow(false,false,false,false,true);
+            QVERIFY(client.grants().value("persistent").toBool());
+            QVERIFY(!client.grants().contains("until"));
+        }
+        Mcp again;
+        QVERIFY(again.grants().value("developer").toBool());
+        QVERIFY(!again.grants().value("input").toBool());
+        QVERIFY(write(profile+"pair.key",QByteArray(32,'b')));
+        QVERIFY(again.grants().isEmpty());
+        QVERIFY(write(profile+"pair.key",QByteArray(32,'a')));
+        again.allow(false,false,false,false,false);
+        QVERIFY(again.grants().isEmpty());
+    }
 
     void safeCopy() {
         QTemporaryDir tmp; QDir d(tmp.path()); QVERIFY(d.mkdir("share"));

@@ -5,6 +5,7 @@
 #define _UNICODE
 #define COBJMACROS
 #include "link.h"
+#include "system.h"
 #include <windows.h>
 
 #include <shellapi.h>
@@ -78,8 +79,8 @@ BOOL sendFile(LPCWSTR path) {
   if (!rbFolder(target, L"\\Outbox") || !append(target, L"\\"))
     return FALSE;
 #endif
-  if (!*name || *name == L'.' || !lstrcmpiW(name, L"RetroBridge.exe") || !lstrcmpiW(name, L"RetroBridge.pair") ||
-      !append(target, name))
+  if (!*name || *name == L'.' || !lstrcmpiW(name, L"RetroBridge.exe") ||
+      !lstrcmpiW(name, L"RetroBridge.pair") || !append(target, name))
     return FALSE;
 #ifdef TEST_BUILD
   return CopyFileW(path, target, TRUE);
@@ -108,6 +109,14 @@ static LRESULT CALLBACK events(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
   if (msg == taskbar && taskbar)
     Shell_NotifyIconW(NIM_ADD, &tray);
   switch (msg) {
+  case WM_APP + 23:
+    return serverState == 2 && lastContact ? 0x524235 : 0;
+  case WM_APP + 21:
+    confirmSystem(w);
+    return 0;
+  case WM_APP + 20:
+    showSystem();
+    return 0;
   case WM_TIMER:
     check(w);
     return 0;
@@ -127,6 +136,7 @@ static LRESULT CALLBACK events(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
       AppendMenuW(menu, MF_GRAYED, 0,
                   linked ? L"Transfer connected" : L"Waiting for Linux");
       AppendMenuW(menu, MF_STRING, 4, L"Open RetroBridge");
+      AppendMenuW(menu, MF_STRING, 5, L"System tools...");
       AppendMenuW(menu, MF_STRING, 1, L"Open inbox");
       AppendMenuW(menu, MF_STRING, 2, L"Check connection");
       AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
@@ -136,6 +146,8 @@ static LRESULT CALLBACK events(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
                                   p.y, 0, w, NULL);
       DestroyMenu(menu);
       PostMessageW(w, WM_NULL, 0, 0);
+      if (choice == 5)
+        showSystem();
       if (choice == 4)
         showPanel(w);
       if (choice == 1)
@@ -253,14 +265,18 @@ static int run(void) {
                     TITLE, MB_YESNO | MB_ICONQUESTION) != IDYES)
       return 0;
 #endif
-    if (GetFileAttributesW(local)!=INVALID_FILE_ATTRIBUTES || !rbImport(self,FALSE)) {
+    if (GetFileAttributesW(local) != INVALID_FILE_ATTRIBUTES ||
+        !rbImport(self, FALSE)) {
 #ifndef TEST_BUILD
-      MessageBoxW(NULL,L"Setup stopped. Keep RetroBridge.pair beside the program. Existing installations and pairings are never overwritten.",TITLE,MB_ICONWARNING);
+      MessageBoxW(NULL,
+                  L"Setup stopped. Keep RetroBridge.pair beside the program. "
+                  L"Existing installations and pairings are never overwritten.",
+                  TITLE, MB_ICONWARNING);
 #endif
       return 1;
     }
     if (!CopyFileW(self, local, TRUE)) {
-      rbImport(self,TRUE);
+      rbImport(self, TRUE);
       MessageBoxW(NULL,
                   L"Cannot install. If RetroBridge is already installed, open "
                   L"it from your desktop. No files were replaced.",
@@ -271,8 +287,11 @@ static int run(void) {
 #ifdef TEST_BUILD
     return (made && signalHost()) ? 0 : 1;
 #else
-    if (MessageBoxW(NULL,L"Start RetroBridge when you sign in to Windows?",TITLE,MB_YESNO|MB_ICONQUESTION)==IDYES && !shortcut(local, TRUE))
-      MessageBoxW(NULL,L"Startup shortcut could not be created.",TITLE,MB_ICONWARNING);
+    if (MessageBoxW(NULL, L"Start RetroBridge when you sign in to Windows?",
+                    TITLE, MB_YESNO | MB_ICONQUESTION) == IDYES &&
+        !shortcut(local, TRUE))
+      MessageBoxW(NULL, L"Startup shortcut could not be created.", TITLE,
+                  MB_ICONWARNING);
     if (!made)
       MessageBoxW(NULL,
                   L"Desktop shortcut unavailable. Open RetroBridge.exe in your "
@@ -288,7 +307,9 @@ static int run(void) {
   }
   LocalFree(args);
   if (!rbLoad(NULL)) {
-    MessageBoxW(NULL,L"Missing or invalid RetroBridge.pair in Local Application Data.",TITLE,MB_ICONWARNING);
+    MessageBoxW(
+        NULL, L"Missing or invalid RetroBridge.pair in Local Application Data.",
+        TITLE, MB_ICONWARNING);
     return 1;
   }
   HWND existing = FindWindowW(L"RetroBridgeXP1", NULL);
@@ -325,7 +346,7 @@ static int run(void) {
       MessageBoxW(NULL, L"Could not add the tray icon.", TITLE, MB_ICONWARNING);
     return 1;
   }
-  HANDLE server = CreateThread(NULL, 0, rbServer, NULL, 0, NULL);
+  HANDLE server = CreateThread(NULL, 0, rbServer, w, 0, NULL);
   if (server)
     CloseHandle(server);
   check(w);

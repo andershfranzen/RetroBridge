@@ -5,12 +5,13 @@ bin/xp
 bin/build
 ctest --test-dir build --output-on-failure
 /usr/bin/python3 tests/pair_test.py
-target=RetroBridge-Community-0.2.0-$(uname -m)
+target=RetroBridge-Community-0.5.1-$(uname -m)
 stage=$(mktemp -d "$PWD/build/pkg-XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 cmake --install build --prefix "$stage/$target/app"
 cp install.sh README.md LICENSE requirements.txt "$stage/$target"
+cp -R docs "$stage/$target/"
 cp build/tls/LICENSE "$stage/$target/MBEDTLS-LICENSE"
 (cd "$stage/$target" && find app requirements.txt -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
-tar -C "$stage" -czf "build/$target.tar.gz" "$target"
+tar --owner=0 --group=0 --numeric-owner -C "$stage" -czf "build/$target.tar.gz" "$target"
 sha256sum "build/$target.tar.gz"

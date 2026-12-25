@@ -5,6 +5,8 @@
 #include <winsock2.h>
 
 #include "link.h"
+#include "system.h"
+#include <mbedtls/sha256.h>
 #include <mbedtls/ssl.h>
 #include <shlobj.h>
 #include <wincrypt.h>
@@ -267,12 +269,39 @@ static BOOL power(BOOL restart) {
              60, FALSE, restart);
 }
 #endif
-static void request(Channel *c) {
+static void request(Channel *c, HWND owner) {
   DWORD op;
   WCHAR path[MAX_PATH];
   if (!readnum(c, &op))
     return;
   InterlockedExchange(&lastContact, GetTickCount());
+  if (op == 23) {
+    number(c, 0x52420501); // RB 0.5 live system reports and requests
+    return;
+  }
+  if (op == 22) {
+    DWORD id, before, after;
+    if (number(c, 0) && readnum(c, &id) && readnum(c, &before) &&
+        readnum(c, &after))
+      number(c, queueSystem(owner, id, before, after) ? 0 : 3);
+    return;
+  }
+  if (op == 21) {
+    number(c, PostMessageW(owner, WM_APP + 20, 0, 0) ? 0 : 3);
+    return;
+  }
+  if (op == 20 || (op >= 24 && op <= 31)) {
+    static CpuSample cpu;
+    static WCHAR data[RB_REPORT_CHARS];
+    if (!systemSection(data, op == 20 ? -1 : (int)op - 24, &cpu)) {
+      number(c, 3);
+      return;
+    }
+    DWORD bytes = 2 * lstrlenW(data);
+    if (number(c, 0) && number(c, bytes))
+      io(c, data, bytes, TRUE);
+    return;
+  }
   if (op == 8) {
     DWORD timestamp;
     if (readnum(c, &timestamp)) {
@@ -336,8 +365,7 @@ static void request(Channel *c) {
 #endif
   number(c, 2);
 }
-DWORD WINAPI rbServer(LPVOID unused) {
-  (void)unused;
+DWORD WINAPI rbServer(LPVOID owner) {
   InterlockedExchange(&serverState, -1);
   WSADATA ws;
   HCRYPTPROV provider;
@@ -349,6 +377,9 @@ DWORD WINAPI rbServer(LPVOID unused) {
 #ifdef TEST_BUILD
   rbAddress = rbSource = htonl(INADDR_LOOPBACK);
 #endif
+  BYTE id[32];
+  if (!mbedtls_sha256(key, sizeof(key), id, 0))
+    setAppPair(id);
   mbedtls_ssl_config config;
   mbedtls_ssl_config_init(&config);
   if (mbedtls_ssl_config_defaults(&config, MBEDTLS_SSL_IS_SERVER,
@@ -395,7 +426,7 @@ DWORD WINAPI rbServer(LPVOID unused) {
         if (!mbedtls_ssl_setup(&channel, &config)) {
           mbedtls_ssl_set_bio(&channel, &s, transmit, receive, NULL);
           if (!mbedtls_ssl_handshake(&channel)) {
-            request(&channel);
+            request(&channel, (HWND)owner);
             mbedtls_ssl_close_notify(&channel);
           }
         }

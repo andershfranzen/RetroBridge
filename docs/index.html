@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RetroBridge — Windows XP meets Linux</title>
+<meta name="description" content="Pair your retro Windows XP PC with Linux. Transfer files both ways, monitor hardware and keep game saves on your local network.">
+<meta property="og:image" content="https://andershfranzen.github.io/RetroBridge/assets/bridge.png">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><nav><a class="brand" href="./"><img src="assets/icon.svg" width="38" height="38" alt="">RetroBridge</a><a href="#setup">Setup</a><a href="https://github.com/andershfranzen/RetroBridge/blob/main/docs/guide.md">Guide</a><a href="https://github.com/andershfranzen/RetroBridge">GitHub ↗</a></nav></header>
+<main>
+<section class="hero">
+<img class="scene" src="assets/bridge.png" width="1920" height="576" alt="RetroBridge connects a Linux laptop and a Windows XP desktop across a pixel-art meadow">
+<small>Community preview &nbsp; / &nbsp; v0.5.1</small>
+<h1>Keep the XP rig. <span>Bring Linux along.</span></h1>
+<p>Drop a file on Linux and pick it up in My Documents. Send a game save back with a right-click. One pair of computers, connected over your own LAN.</p>
+<div class="actions"><a class="button" href="#setup">Set up your bridge ↓</a><a class="button light" href="https://github.com/andershfranzen/RetroBridge/releases/tag/v0.5.1">Download 0.5.1</a></div>
+</section>
+<section class="split">
+<div><small>On Windows XP</small><h2>Check under the hood.</h2>
+<p>Press <kbd>F7</kbd> for CPU, memory, disk space and hardware specs. The native tray app stops sampling when the window is hidden.</p>
+<p>Press <kbd>F6</kbd> to inspect tasks, services and devices or open familiar tools like Device Manager.</p></div>
+<figure><img src="assets/monitor.png" width="746" height="492" alt="RetroBridge My computer with three green usage meters and a hardware list"><figcaption>Native companion running in Wine · Sample PC name</figcaption></figure>
+</section>
+<section class="features">
+<article><small>01 / Files</small><h3>Skip the USB shuffle</h3><p>After pairing, send files under 4 GiB over the LAN. Existing files stay intact when names collide.</p></article>
+<article><small>02 / Games</small><h3>Keep your saves</h3><p>Launch supported games and collect dated copies from four preset save folders. Changed saves are checked every 30 minutes while syncing.</p></article>
+<article><small>03 / Desktop</small><h3>Keep your pointer</h3><p>Open a private viewer with its own pointer. This optional mode needs XP Professional and FreeRDP 3. The XP console may lock.</p></article>
+</section>
+<section id="setup"><small>Getting started</small><h2>From two PCs to one shared workflow.</h2>
+<aside><strong>Before pairing</strong> &nbsp; Windows XP is unsupported. Keep it on a trusted, isolated LAN with no Internet exposure. Reserve both IPv4 addresses on the same subnet. Use a fresh XP SP3 32-bit profile.</aside>
+<ol>
+<li><h3>Install on Linux</h3><p>Use a recent x86-64 desktop with Qt 6 Quick, Controls and SVG, Python 3.13+ with TLS PSK, uv or pip, iproute2 and coreutils. Linux needs Internet access to install dependencies. <a href="https://github.com/andershfranzen/RetroBridge/releases/download/v0.5.1/RetroBridge-Community-0.5.1-x86_64.tar.gz">Download the bundle with the XP app</a> and run these commands in the download folder as your normal user.</p>
+<div class="terminal"><button hidden>Copy commands</button><pre><code>tar -xzf RetroBridge-Community-0.5.1-x86_64.tar.gz
+cd RetroBridge-Community-0.5.1-x86_64
+./install.sh
+~/.local/bin/retrobridge-community</code></pre></div></li>
+<li><h3>Make a setup folder</h3><p>On XP, open Command Prompt. Run <code>hostname</code>, <code>ipconfig</code> and <code>echo %USERNAME%</code>. Enter the name, IPv4 address and username on Linux. Click <b>Create XP setup folder</b> and copy the whole folder to a trusted USB drive.</p></li>
+<li><h3>Confirm the pair on XP</h3><p>Run the unsigned <b>RetroBridge.exe</b> from the folder. Check both addresses before accepting. If needed, allow TCP 42672 only from the Linux IP in Windows Firewall. When Linux shows <b>XP connector online</b>, remove the setup copies from USB and Linux. They contain your private pairing key.</p></li>
+<li><h3>Try the round trip</h3><p>Leave the Linux panel open. Drop a small file into <code>~/RetroBridge Files/To XP</code>. Find it in <b>My Documents → RetroBridge → Inbox</b>. Right-click it and choose <b>Send To → RetroBridge</b>. Check <code>~/RetroBridge Files/From XP</code> on Linux.</p></li>
+</ol></section>
+<section class="extra"><small>Optional / Local MCP</small><h2>Ask an agent about your PC.</h2><p>Open <b>Agent access → Tool console</b> on Linux. Choose <b>status</b> and run <code>{}</code>. The built-in client uses the same local server as external agents. Read-only defaults expose filenames, games and backup dates. Additional permissions apply to all local clients for the pair until revoked.</p><a href="https://github.com/andershfranzen/RetroBridge/blob/main/docs/guide.md#mcp-client-and-agent-integration">Explore tools and permissions →</a></section>
+</main>
+<footer>RetroBridge Community · MIT <a href="https://github.com/andershfranzen/RetroBridge/issues">Report an issue ↗</a></footer>
+<script>
+const b=document.querySelector('button')
+if(navigator.clipboard){
+ b.hidden=false
+ b.onclick=async()=>{
+ try{await navigator.clipboard.writeText(document.querySelector('pre').textContent);b.textContent='Copied!'}
+ catch{b.textContent='Select and copy below'}
+ setTimeout(()=>b.textContent='Copy commands',2500)
+ }
+}
+</script>
+</body></html>

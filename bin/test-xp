@@ -40,6 +40,6 @@ cmp "$kit/RetroBridge.pair" "$WINEPREFIX/drive_c/users/$USER/AppData/Local/Retro
 wine "$installed" --startup &
 sleep 2
 cd "$project"
-/usr/bin/python3 tests/link_test.py "$WINEPREFIX"
+RB_ISOLATED_XVFB="$DISPLAY" /usr/bin/python3 tests/link_test.py "$WINEPREFIX"
 echo "Setup, status marker, copy and duplicate protection passed."
 '

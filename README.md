@@ -1,60 +1,52 @@
-# RetroBridge Community 0.2.0
+![RetroBridge • Linux + Windows XP](docs/assets/bridge.png)
 
-A Linux desktop panel and a native Windows XP SP3 x86 tray app for one trusted PC pair. File transfers operate independently of Remote Desktop. This preview has no embedded account, LAN address, pairing key or browser-session integration.
+<div align="center">
 
-## Linux installation
+**Give your Windows XP rig a home on your Linux desktop.**
 
-Extract the Linux archive and run `./install.sh` as your normal desktop user. Launch **RetroBridge Community** from Applications or run `~/.local/bin/retrobridge-community`. This per-user install does not enable background services. It can coexist with the personal edition on Linux. Use a fresh XP user profile without an existing RetroBridge installation.
+[Project page](https://andershfranzen.github.io/RetroBridge/) · [Download 0.5.1](https://github.com/andershfranzen/RetroBridge/releases/tag/v0.5.1) · [Setup guide](docs/guide.md) · [MCP permissions](docs/guide.md#mcp-client-and-agent-integration)
 
-Use a recent Linux desktop with Qt 6 Quick, Quick Controls Material, layouts, SVG and platform plugins, iproute2, coreutils uv or python3-pip, and system Python 3.13+ with OpenSSL TLS PSK enabled. Binary releases use the build host's Qt and glibc. For older distributions build the Linux panel locally from the source archive with CMake, C++17 and Qt 6.7+ development packages including Test and DBus. The source archive includes the compiled XP companion. On Arch Linux the core dependencies are qt6-base qt6-declarative qt6-svg python uv iproute2 coreutils and optionally qt6-wayland.
+</div>
 
-## First connection
+RetroBridge pairs one Linux desktop with one Windows XP SP3 **32-bit** PC on your local network. Drop a patch onto the Linux panel, open it in the XP Inbox, then right-click a save on XP to send it back. File transfers work even with Remote Desktop turned off.
 
-1. Put both machines on a trusted, isolated LAN. Reserve both IPv4 addresses in DHCP. Use the same subnet. Public addresses, routed connections and loopback are rejected. XP is unsupported. Never forward its ports to the Internet.
-2. On XP run `hostname`, `ipconfig` and `echo %USERNAME%` in Command Prompt. Enter those values in the Linux panel. The optional Wake-on-LAN MAC uses six colon-separated pairs.
-3. Choose **Create XP setup folder**. Linux selects the local address from its routing table. Check both addresses. Copy the complete **XP Setup** folder to trusted removable storage. The folder is in `~/.local/share/retrobridge-community/XP Setup`. It includes a private 32-byte random key inside RetroBridge.pair. Anyone with that file could impersonate a paired computer. Never publish or email it.
-4. On XP, run RetroBridge.exe from that folder. Accept only if the two displayed addresses match your machines. Choose whether to launch on Windows sign-in. Setup creates Desktop and Send To shortcuts. The executable is unsigned. Existing installations are protected from overwrite.
-5. If required, use Windows Firewall's Exceptions tab to add TCP 42672 with **Change scope → Custom list** set to the Linux address alone. Keep the firewall enabled. Confirm **XP connector online** on Linux, then remove the setup folder from the USB drive and Linux. Settings → XP setup can regenerate it. The PC must be signed in for the connector to run.
+> [!IMPORTANT]
+> **Community preview · 0.5.1** — Windows XP is unsupported. Use a trusted, isolated LAN with stable addresses. Keep XP off the Internet and never forward its ports. Back up files you care about before testing.
 
-## Using the pair
+## Inside the bridge
 
-Drop individual files under 4 GiB onto the Linux panel or into `~/RetroBridge Files/To XP`. Files arrive in My Documents → RetroBridge → Inbox. On XP, choose Send To → RetroBridge or drop files on the Transfers page. They arrive in `~/RetroBridge Files/From XP`. Name collisions never replace existing files. Rename conflicting uploads. Sync runs while the panel is open. The optional tray continues after the panel closes.
-
-The Games tab detects eight preset desktop shortcuts. Backups cover four preset game folders under Program Files. Every 30 minutes changed saves are copied into dated folders in `~/.local/share/retrobridge-community/Backups`. Review prior saves manually before restoring. This is not a full PC backup. Restart and shutdown requests give the XP user 60 seconds to run `shutdown -a`.
-
-Optional features:
-
-* **Tray** requires systemd user services, GTK 3, PyGObject, Ayatana AppIndicator and xdg-utils. After pairing, run `systemctl --user enable --now retrobridge-community.service`.
-* **Remote Desktop** requires XP Professional with RDP enabled and firewalled to the Linux IP, FreeRDP 3, Zenity and a password-protected XP account. Open the paired connector first. The first RDP certificate is trusted on first use. The XP console may lock. RDP redirects the entire RetroBridge Files directory read/write. Keep private files and symlinks out of it. Clipboard sharing is off by default.
-* **Private session** requires a saved login via secret-tool and a Secret Service keyring, systemd user services, Xvfb, xauth, xvfb-run, Xlib for Python, GTK 3, PyGObject and Cairo. The viewer starts in view-only mode. Closing it leaves the session running until disconnected.
-* **Wake** needs a configured MAC and hardware support. Wireless adapters often cannot wake.
-
-## Remove or pair again
-
-Close the Linux panel, stop any private session and disable the optional tray. Forget the saved password in Settings before retiring a pair. Exit RetroBridge from the XP tray. On XP remove only RetroBridge.exe in the SendTo folder, the RetroBridge desktop and Startup shortcuts, and RetroBridge.pair in the user's Local Application Data directory. Remove the scoped firewall exception if no longer used. Keep My Documents → RetroBridge for your files. On Linux move both `~/.local/share/retrobridge-community` and `~/RetroBridge Files` to a private backup location before reopening the app for a fresh pairing. Do not mix queues or keys between peers. To uninstall the Linux application, remove only the files listed under app/ in the release manifest from ~/.local.
-
-## Development
-
-Build the XP companion with `bin/bootstrap-xp` (Arch) and `bin/xp`. The latter also works with a system i686 MinGW toolchain, clang, llvm-windres, ImageMagick, curl and bsdtar. The TLS build pins Mbed TLS 3.6.8 and checks the archive digest. Run `bin/build`, `ctest --test-dir build`, `/usr/bin/python3 tests/pair_test.py`, `xvfb-run -a /usr/bin/python3 tests/view_test.py` and `bin/test-xp` (Wine and Xvfb). The test connector binds only to loopback. `bin/package` builds the Linux archive with the XP binary and no profiles. Distribution is subject to the included MIT and Mbed TLS licenses.
-
-## MCP client and agent integration
-
-The Linux installer uses uv or system pip to install the hash-pinned official MCP Python SDK and dependencies into an application-local directory. Internet access is needed at install time. The XP connector has no MCP runtime dependency.
-
-Open **Agent access · MCP** on the pairing screen or dashboard, or run `~/.local/bin/retrobridge-community --agents`. The built-in client uses the SDK to negotiate a local stdio connection, discover tools, read resources, retrieve prompts and call tools with JSON arguments. It connects only to RetroBridge's own server. Choose **Existing installation** for the original personal edition on Linux. No re-pairing or XP upgrade is required for that option.
-
-Copy the configuration on **Connect an agent** to any local stdio MCP host. The server command is the absolute path to `~/.local/bin/retrobridge-mcp`. Use no arguments for the Community pair. The optional `--classic` argument targets the original pair instead. A server instance cannot switch connections through a tool. No ports are opened for MCP. Some hosts discover newly configured tools only in a new session.
-
-| Permission | Tools |
+| On your desk | What you can do |
 | --- | --- |
-| Always readable | status, check_connection, games, transfers, backup_history |
-| Operations | sync_files, backup_saves, launch_game, wake |
-| Screen | screenshot |
-| Input | private_session, pointer, press_key, type_text |
-| Power | power_request with a separate Zenity confirmation |
+| **Linux panel** | Send files, check the queue, launch supported games and back up saves from four preset folders. |
+| **Native XP companion** | Press **F7** for live CPU, RAM, disk usage and hardware specs. Press **F6** for tasks, services, devices and Windows utilities. Performance polling stops when hidden. |
+| **Private desktop** | With XP Professional and FreeRDP 3, open a separate desktop viewer with its own pointer. The XP console may lock. |
+| **Local MCP** | Check status from the built-in client or a compatible agent. Grant optional controls per pair and revoke them in the Linux panel. |
 
-Read-only results include queue filenames, game titles and backup dates. The resource is `retrobridge://local/status`. The prompt is `health_check`. For example, select **Tool console**, choose **status**, and run with `{}`. Try **pointer** with `{"action":"move","x":400,"y":250}` only when you intend to move the private pointer. Coordinates are from the top left of the 1280 × 800 private display. Text input accepts short basic labels and uses physical keys. Keyboard layout differences can affect punctuation. Do not send passwords, account tokens or other secrets through tools.
+<p align="center"><img src="docs/assets/monitor.png" width="746" alt="The native My computer panel with CPU, RAM, fixed disks and hardware details"><br><em>My computer in a Wine test session with a sample PC name.</em></p>
 
-Permissions are off by default. Choose a connection, tick the required groups and click **Allow for 15 minutes**. **Revoke all** blocks new privileged requests. Closing the panel leaves the timed grants active. Existing transfers or power requests are not cancelled. A permission applies to all local MCP clients for that pair. The policy controls the MCP interface and does not sandbox programs that can already run commands or edit files as the same Linux user. Only use trusted agents. Desktop control allows consequential changes to XP and exposes whatever is visible there. The server does not offer a shell, arbitrary filesystem paths, keyring access or clipboard access. Screen and input require an already configured private session. There is no fallback to the host pointer. Power approval requires a graphical Linux session with Zenity.
+## Make your first transfer
 
-Test the installed protocol using `/usr/bin/python3 tests/mcp_test.py ~/.local/lib/retrobridge-community/protocol.py`. The test uses a disposable home. Desktop tests must run only under a disposable Xvfb server.
+1. **Prepare Linux.** Use a recent x86-64 distribution with Qt 6 Quick and Controls, SVG, Python 3.13+ with TLS PSK, uv or pip, iproute2 and coreutils. [Download the Linux bundle](https://github.com/andershfranzen/RetroBridge/releases/download/v0.5.1/RetroBridge-Community-0.5.1-x86_64.tar.gz). It includes the XP companion. In your download folder, run as your desktop user with Internet access for the Linux dependencies.
+
+   ```sh
+   tar -xzf RetroBridge-Community-0.5.1-x86_64.tar.gz
+   cd RetroBridge-Community-0.5.1-x86_64
+   ./install.sh
+   ~/.local/bin/retrobridge-community
+   ```
+
+2. **Identify XP.** Reserve both IPv4 addresses on the same subnet. In XP Command Prompt run `hostname`, `ipconfig` and `echo %USERNAME%`. Enter the computer name, IPv4 address and username in the Linux panel.
+3. **Pair once.** Click **Create XP setup folder**. Copy the entire **XP Setup** folder to a trusted USB drive. On XP run the unsigned **RetroBridge.exe** and check both addresses before accepting. If needed, allow TCP 42672 in Windows Firewall only from the Linux IP. Once online, delete the setup copies from USB and Linux. Keep the installed pairing key private.
+4. **Send a test file.** Keep the Linux panel open and drop a small file into `~/RetroBridge Files/To XP`. Open **My Documents → RetroBridge → Inbox** on XP. To go back, right-click a file on XP and choose **Send To → RetroBridge**. Look in `~/RetroBridge Files/From XP`.
+
+Each file must be under 4 GiB. If a name already exists, rename the incoming file. For background sync, enable the [optional tray](docs/guide.md#using-the-pair).
+
+## Try the MCP client
+
+Open **Agent access → Tool console**, select **status** and send `{}`. The default tools can read status, filenames, game titles and backup dates. **Connect an agent** provides the local stdio configuration. Optional grants apply to all local MCP clients for that pair and persist until revoked. Read the [permissions table](docs/guide.md#mcp-client-and-agent-integration) before enabling input or screen access.
+
+## Build and contribute
+
+The [development guide](docs/guide.md#development) covers Linux builds, cross-compiling the XP app, and tests under Wine. GitHub's automatic source archives require a build. Please remove private paths and machine details from issue reports. Never attach pairing files, keys or system snapshots.
+
+[MIT license](LICENSE) · The binary bundle includes the Mbed TLS license.

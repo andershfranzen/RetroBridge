@@ -40,8 +40,8 @@ install(FILES share/retrobridge.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/app
 install(FILES share/retrobridge.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps RENAME retrobridge-community.svg)
 install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/retrobridge-community)
 
-install(FILES link/protocol.py link/agent.py link/pairing.py link/tray.py link/view.py link/workspace.py
-        ${CMAKE_BINARY_DIR}/RetroBridge.exe DESTINATION lib/retrobridge-community)
+install(FILES link/protocol.py link/developer.py link/system_report.py link/agent.py link/pairing.py link/tray.py link/view.py link/workspace.py
+        ${CMAKE_BINARY_DIR}/RetroBridge.exe ${CMAKE_BINARY_DIR}/SystemTools.exe DESTINATION lib/retrobridge-community)
 install(PROGRAMS link/private link/desktop DESTINATION lib/retrobridge-community)
 install(FILES share/retrobridge.service DESTINATION share/systemd/user RENAME retrobridge-community.service)
 install(FILES share/retrobridge-display.service DESTINATION share/systemd/user RENAME retrobridge-community-display.service)

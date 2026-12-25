@@ -6,6 +6,7 @@
 #include <windows.h>
 
 #include "link.h"
+#include "system.h"
 #include <commctrl.h>
 #include <commdlg.h>
 #include <shlobj.h>
@@ -18,18 +19,20 @@
 #define MUTED RGB(79, 98, 128)
 #define WHITE RGB(255, 255, 255)
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
-static HWND panel, table, nav[4], actions[4], box[3], statusLine;
-static int page, section;
+static HWND panel, table, nav[6], actions[4], box[3], statusLine;
+static int page = 5, section;
 static HFONT normal, bold, heading, logo, small;
 static BOOL copying;
 static WCHAR message[160];
-static LPCWSTR sections[] = {L"Transfers", L"Games", L"Save backups",
-                             L"Connection"};
+static LPCWSTR sections[] = {L"Transfers",  L"Games",        L"Save backups",
+                             L"Connection", L"System tools", L"My computer"};
 static LPCWSTR descriptions[] = {
     L"Drag files here to send them to Linux, or use Send To in Explorer.",
     L"Launch an installed game on this computer.",
     L"Changed saves and profiles are copied to Linux every 30 minutes.",
-    L"Only your paired Linux desktop can connect to this PC."};
+    L"Only your paired Linux desktop can connect to this PC.",
+    L"Open Windows utilities or inspect a live snapshot of this computer.",
+    L"Current usage across this computer and its fixed disks."};
 static LPCWSTR folders[] = {L"\\Inbox", L"\\Outbox", L"\\Sent"};
 static LPCWSTR labels[] = {L"Inbox", L"Outbox", L"Sent"};
 static LPCWSTR titles[] = {L"Battlefield 1942", L"Stronghold Crusader",
@@ -66,6 +69,7 @@ static void shade(HDC dc, int x, int y, int w, int h, COLORREF from,
   GRADIENT_RECT g = {0, 1};
   GradientFill(dc, v, 2, &g, 1, GRADIENT_FILL_RECT_V);
 }
+#include "overview.inc"
 static void paint(HWND w) {
   PAINTSTRUCT ps;
   HDC dc = BeginPaint(w, &ps);
@@ -75,8 +79,7 @@ static void paint(HWND w) {
   DrawIconEx(dc, 19, 14, LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(1)),
              48, 48, 0, NULL, DI_NORMAL);
   text(dc, logo, WHITE, 80, 10, 320, 34, L"RetroBridge");
-  text(dc, normal, RGB(225, 239, 255), 82, 44, 365, 22,
-       rbComputer);
+  text(dc, normal, RGB(225, 239, 255), 82, 44, 365, 22, rbComputer);
   shade(dc, 0, 80, 177, HEIGHT - 111, RGB(223, 235, 255), RGB(172, 199, 244));
   fill(dc, (RECT){176, 80, 177, HEIGHT - 31}, RGB(137, 170, 221));
   text(dc, bold, BLUE, 17, 95, 148, 18, L"TASKS");
@@ -85,6 +88,8 @@ static void paint(HWND w) {
   text(dc, normal, INK, 17, 420, 150, 18, rbPeer);
   text(dc, heading, BLUE, 199, 94, 500, 30, sections[page]);
   text(dc, normal, MUTED, 200, 126, 530, 22, descriptions[page]);
+  if (page == 5)
+    drawSpecs(dc);
   fill(dc, (RECT){0, 462, WIDTH, HEIGHT}, GetSysColor(COLOR_BTNFACE));
   fill(dc, (RECT){0, 461, WIDTH, 462}, RGB(166, 181, 206));
   EndPaint(w, &ps);
@@ -92,6 +97,10 @@ static void paint(HWND w) {
 static void ownerDraw(DRAWITEMSTRUCT *d) {
   HDC dc = d->hDC;
   RECT r = d->rcItem;
+  if (d->CtlID == 31) {
+    drawMeters(dc);
+    return;
+  }
   if (d->CtlID == 30) {
     fill(dc, r, online() ? RGB(26, 104, 57) : RGB(35, 65, 123));
     fill(dc, (RECT){10, 10, 19, 19},
@@ -101,7 +110,7 @@ static void ownerDraw(DRAWITEMSTRUCT *d) {
     return;
   }
   int i = d->CtlID - 10;
-  if (i < 0 || i > 3)
+  if (i < 0 || i > 5)
     return;
   BOOL active = (i == page);
   shade(dc, 0, 0, r.right, r.bottom, active ? RGB(57, 128, 222) : WHITE,
@@ -233,6 +242,32 @@ static void loadRows(void) {
 }
 static void switchPage(int p) {
   page = p;
+  for (unsigned i = 0; i < COUNT(nav); i++)
+    InvalidateRect(nav[i], NULL, TRUE);
+  KillTimer(panel, 2);
+  if (p == 5) {
+    specs();
+    sampleMeters(FALSE);
+    if (IsWindowVisible(panel) && !IsIconic(panel))
+      SetTimer(panel, 2, 1000, NULL);
+  }
+  ShowWindow(meters, p == 5 ? SW_SHOW : SW_HIDE);
+  ShowWindow(table, p >= 4 ? SW_HIDE : SW_SHOW);
+  systemPage(panel, p == 4);
+  if (p >= 4) {
+    for (unsigned i = 0; i < COUNT(actions); i++)
+      ShowWindow(actions[i], SW_HIDE);
+    for (unsigned i = 0; i < COUNT(box); i++)
+      ShowWindow(box[i], SW_HIDE);
+    InvalidateRect(panel, NULL, TRUE);
+    if (p == 5)
+      status(L"CPU and memory update every second. Disk usage updates every 30 "
+             L"seconds. Press F5 to refresh.");
+    else
+      status(L"F5 refreshes this view. The paired computer can request live "
+             L"reports while this window is closed.");
+    return;
+  }
   LPCWSTR buttons[][4] = {
       {L"Send file...", L"Open folder", L"Refresh", NULL},
       {L"Play game", L"Refresh", NULL, NULL},
@@ -240,7 +275,7 @@ static void switchPage(int p) {
       {L"Refresh", L"RDP folder", L"Minimize to tray", NULL}};
   LPCWSTR headers[] = {L"File name", L"Game", L"Save location", L"Details"};
   for (int i = 0; i < 4; i++) {
-    InvalidateRect(nav[i], NULL, TRUE);
+
     if (buttons[p][i])
       SetWindowTextW(actions[i], buttons[p][i]);
     ShowWindow(actions[i], buttons[p][i] ? SW_SHOW : SW_HIDE);
@@ -386,7 +421,7 @@ static LRESULT CALLBACK panelProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     return TRUE;
   case WM_COMMAND: {
     int id = LOWORD(wp);
-    if (id >= 10 && id < 14)
+    if (id >= 10 && id < 16)
       switchPage(id - 10);
     if (id >= 40 && id < 43) {
       section = id - 40;
@@ -412,15 +447,30 @@ static LRESULT CALLBACK panelProc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         wp ? L"Some files were skipped. Check for duplicate names or folders."
            : L"Queued for Linux. Delivered files move to Sent.");
     return 0;
-  case WM_SHOWWINDOW:
-    if (wp)
+  case WM_SIZE:
+  case WM_SHOWWINDOW: {
+    BOOL active = msg == WM_SHOWWINDOW
+                      ? (BOOL)wp
+                      : wp != SIZE_MINIMIZED && IsWindowVisible(w);
+    KillTimer(w, 1);
+    KillTimer(w, 2);
+    if (active) {
       SetTimer(w, 1, 3000, NULL);
-    else
-      KillTimer(w, 1);
+      if (page == 5 && meters)
+        SetTimer(w, 2, 1000, NULL);
+    }
     break;
+  }
   case WM_TIMER:
+    if (!IsWindowVisible(w) || IsIconic(w))
+      return 0;
+    if (wp == 2) {
+      if (page == 5)
+        sampleMeters(FALSE);
+      return 0;
+    }
     InvalidateRect(GetDlgItem(w, 30), NULL, FALSE);
-    if (page != 1 && !IsIconic(w))
+    if (page == 0 || page == 2 || page == 3)
       loadRows();
     return 0;
   case WM_CLOSE:
@@ -464,12 +514,14 @@ void showPanel(HWND owner) {
     heading = font(21, FW_BOLD);
     logo = font(27, FW_BOLD);
     small = font(11, FW_BOLD);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) {
       nav[i] = control(L"BUTTON", sections[i], WS_TABSTOP | BS_OWNERDRAW,
-                       10 + i, 12, 126 + 46 * i, 152, 39);
-      actions[i] = control(L"BUTTON", L"", WS_TABSTOP, 50 + i, 200 + i * 136,
-                           410, 124, 32);
+                       10 + i, 12, 120 + 41 * ((i + 1) % 6), 152, 35);
+      if (i < 4)
+        actions[i] = control(L"BUTTON", L"", WS_TABSTOP, 50 + i, 200 + i * 136,
+                             410, 124, 32);
     }
+    meters = control(L"STATIC", L"", SS_OWNERDRAW, 31, 200, 155, 524, 82);
     control(L"STATIC", L"", SS_OWNERDRAW, 30, 569, 24, 155, 30);
     for (int i = 0; i < 3; i++)
       box[i] = control(L"BUTTON", labels[i],
@@ -501,16 +553,36 @@ void showPanel(HWND owner) {
   ShowWindow(panel, SW_RESTORE);
   SetForegroundWindow(panel);
 }
+void showSystem(void) {
+  page = 4;
+  showPanel(NULL);
+}
 BOOL panelKeys(MSG *msg) {
   if (!panel || !IsWindowVisible(panel))
     return FALSE;
   if (msg->message == WM_KEYDOWN) {
+    if (msg->wParam == VK_F7) {
+      switchPage(5);
+      return TRUE;
+    }
+    if (msg->wParam == VK_F6) {
+      switchPage(4);
+      return TRUE;
+    }
     if (msg->wParam >= VK_F1 && msg->wParam <= VK_F4) {
       switchPage(msg->wParam - VK_F1);
       return TRUE;
     }
     if (msg->wParam == VK_F5) {
-      loadRows();
+      if (page == 5) {
+        gotSpecs = FALSE;
+        specs();
+        sampleMeters(TRUE);
+        InvalidateRect(panel, NULL, TRUE);
+      } else if (page == 4)
+        systemPage(panel, TRUE);
+      else
+        loadRows();
       return TRUE;
     }
     if (msg->wParam == VK_ESCAPE) {

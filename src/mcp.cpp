@@ -1,5 +1,6 @@
 #include "mcp.h"
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
 #include <QGuiApplication>
@@ -31,35 +32,70 @@ QString Mcp::config() const {
       QJsonDocument(QJsonObject{{"mcpServers", servers}}).toJson());
 }
 void Mcp::copyConfig() { QGuiApplication::clipboard()->setText(config()); }
+QString Mcp::pairId() const {
+  const auto dir = QDir::homePath() + "/.local/share/" +
+                   (classic ? "retrobridge" : "retrobridge-community");
+  if (!classic && !QFileInfo::exists(dir + "/profile.json"))
+    return {};
+  QFile f(dir + "/pair.key");
+  if (!f.open(QIODevice::ReadOnly) || f.size() != 32)
+    return {};
+  const auto key = f.readAll();
+  if (key.size() != 32)
+    return {};
+  return QString::fromLatin1(
+      QCryptographicHash::hash(key, QCryptographicHash::Sha256).toHex());
+}
 QVariantMap Mcp::grants() const {
   QFile f(accessPath());
   if (!f.open(QIODevice::ReadOnly))
     return {};
   auto d = QJsonDocument::fromJson(f.read(1024)).toVariant().toMap();
+  if (d.contains("persistent")) {
+    const auto id = pairId();
+    if (id.isEmpty() || d.contains("until") ||
+        d.value("persistent").typeId() != QMetaType::Bool ||
+        !d.value("persistent").toBool() || d.take("pair").toString() != id)
+      return {};
+    return d;
+  }
   auto remaining =
       d.value("until").toLongLong() - QDateTime::currentSecsSinceEpoch();
-  return remaining > 0 && remaining <= 900 ? d : QVariantMap{};
+  return remaining > 0 &&
+                 remaining <=
+                     (d.value("session_minutes").toInt() == 60 ? 3600 : 900)
+             ? d
+             : QVariantMap{};
 }
-void Mcp::allow(bool operations, bool screen, bool input, bool power) {
+void Mcp::allow(bool operations, bool screen, bool input, bool power,
+                bool developer) {
   auto path = accessPath();
-  if (!(operations || screen || input || power)) {
+  if (!(operations || screen || input || power || developer)) {
     if (QFileInfo::exists(path) && !QFile::remove(path))
       message = "Could not revoke access.";
     else
       message = "Read-only access restored.";
   } else {
+    const auto id = pairId();
+    if (id.isEmpty()) {
+      message = "Could not save access. Pair this connection first.";
+      emit updated();
+      return;
+    }
     QDir().mkpath(QFileInfo(path).absolutePath());
     QSaveFile f(path);
     QJsonObject d{{"operations", operations},
                   {"screen", screen},
                   {"input", input},
                   {"power", power},
-                  {"until", QDateTime::currentSecsSinceEpoch() + 900}};
+                  {"developer", developer},
+                  {"persistent", true},
+                  {"pair", id}};
     auto bytes = QJsonDocument(d).toJson();
     bool ok = f.open(QIODevice::WriteOnly) &&
               f.setPermissions(QFile::ReadOwner | QFile::WriteOwner) &&
               f.write(bytes) == bytes.size() && f.commit();
-    message = ok ? "Access granted for 15 minutes."
+    message = ok ? "Access remains active until revoked."
                  : "Could not save access settings.";
   }
   emit updated();
@@ -94,7 +130,7 @@ Mcp::Mcp(QObject *parent) : QObject(parent) {
     message = "Cannot launch retrobridge-mcp.";
     emit updated();
   });
-  connect(&expiry, &QTimer::timeout, this, &Mcp::updated);
+  connect(&refresh, &QTimer::timeout, this, &Mcp::updated);
 }
 Mcp::~Mcp() { close(); }
 void Mcp::open(bool useClassic) {
@@ -107,10 +143,10 @@ void Mcp::open(bool useClassic) {
   if (classic)
     args << "--classic";
   client.start(binary(), args);
-  expiry.start(5000);
+  refresh.start(5000);
 }
 void Mcp::close() {
-  expiry.stop();
+  refresh.stop();
   if (client.state() != QProcess::NotRunning) {
     client.closeWriteChannel();
     if (!client.waitForFinished(600)) {

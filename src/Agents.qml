@@ -26,6 +26,7 @@ Dialog {
         screenAccess.checked=!!mcp.grants.screen
         inputAccess.checked=!!mcp.grants.input
         powerAccess.checked=!!mcp.grants.power
+        developer.checked=!!mcp.grants.developer
     }
     onClosed: mcp.close()
     component Detail: Label {
@@ -80,28 +81,32 @@ Dialog {
                 Item { Layout.fillHeight: true }
             }
             ColumnLayout {
-                spacing: 4
-                Detail { text: "Applies to all local MCP clients for this connection, even after this window closes. Grant only what you need." }
+                spacing: 1
+                Detail { text: "All local MCP clients for this pair keep the selected permissions across restarts until you revoke them." }
                 CheckBox { id: operations; text: "Sync files, back up saves, open games and wake XP" }
-                CheckBox { id: screenAccess; text: "View screenshots of the private XP desktop" }
-                CheckBox { id: inputAccess; text: "Start or stop the private desktop and send input" }
+                CheckBox { id: screenAccess; text: "View XP screenshots, tasks, services and system settings" }
+                CheckBox { id: inputAccess; text: "Control private desktop and request system tools with Operations" }
                 CheckBox { id: powerAccess; text: "Request restart or shutdown with local confirmation" }
-                Detail { text: "Desktop access can reveal private information or change files. Close sensitive apps first." }
+                CheckBox { id: developer; text: "Developer mode · edit shared documents and request XP changes" }
+                Detail { text: "Screen exposes private data. Input can interact with approval dialogs. Developer mode permits document edits without prompts." }
                 RowLayout {
                     Button {
-                        text: "Allow for 15 minutes"
-                        enabled: operations.checked || screenAccess.checked || inputAccess.checked || powerAccess.checked
-                        onClicked: mcp.allow(operations.checked,screenAccess.checked,inputAccess.checked,powerAccess.checked)
+                        text: "Allow until revoked"
+                        enabled: operations.checked || screenAccess.checked || inputAccess.checked || powerAccess.checked || developer.checked
+                        onClicked: mcp.allow(operations.checked,screenAccess.checked,inputAccess.checked,powerAccess.checked,developer.checked)
                     }
                     Button {
                         text: "Revoke all"
                         onClicked: {
-                            mcp.allow(false,false,false,false)
-                            operations.checked=screenAccess.checked=inputAccess.checked=powerAccess.checked=false
+                            mcp.allow(false,false,false,false,false)
+                            operations.checked=screenAccess.checked=inputAccess.checked=powerAccess.checked=developer.checked=false
                         }
                     }
                 }
-                Detail { text: mcp.grants.until ? "Active until " + new Date(mcp.grants.until*1000).toLocaleTimeString(Qt.locale(),Locale.ShortFormat) + " · " + ["operations","screen","input","power"].filter(k=>mcp.grants[k]).join(", ") : "Read-only access" }
+                Detail {
+                    property var active: ["operations","screen","input","power","developer"].filter(k=>mcp.grants[k])
+                    text: !active.length ? "Read-only access" : (mcp.grants.persistent ? "Until revoked" : "Legacy access until " + new Date(mcp.grants.until*1000).toLocaleTimeString(Qt.locale(),Locale.ShortFormat)) + " · " + active.join(", ")
+                }
                 Item { Layout.fillHeight: true }
             }
             ColumnLayout {

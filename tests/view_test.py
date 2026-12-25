@@ -18,9 +18,10 @@ class ViewerTest(unittest.TestCase):
         self.v.transform = lambda: (0.5, 20, 10)
         self.sent = []
         self.v.send = lambda *args, **kw: self.sent.append((args, kw))
-        self.press = SimpleNamespace(
-            type=Gdk.EventType.BUTTON_PRESS, x=340, y=210, button=1
-        )
+        self.press = Gdk.Event.new(Gdk.EventType.BUTTON_PRESS)
+        self.press.button.x = 340
+        self.press.button.y = 210
+        self.press.button.button = 1
         self.key = SimpleNamespace(type=Gdk.EventType.KEY_PRESS, hardware_keycode=67)
 
     def test_view_only(self):
@@ -42,9 +43,18 @@ class ViewerTest(unittest.TestCase):
         )
         self.assertFalse(self.v.held)
 
+    def test_button_release(self):
+        self.v.control.set_active(True)
+        self.v.pointer(None, self.press)
+        release = Gdk.Event.new(Gdk.EventType.BUTTON_RELEASE)
+        release.button.button = 1
+        self.v.pointer(None, release)
+        self.assertEqual(self.sent[-1], ((X.ButtonRelease, 1), {}))
+        self.assertFalse(self.v.held)
+
     def test_ignore_border(self):
         self.v.control.set_active(True)
-        self.press.x = 19
+        self.press.button.x = 19
         self.v.pointer(None, self.press)
         self.assertFalse(self.sent)
 

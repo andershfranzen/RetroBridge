@@ -12,7 +12,12 @@ mkdir -p build
 clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Ibuild/tls/include -Ixp '-DMBEDTLS_CONFIG_FILE="tls_config.h"' -Os -Wall -Wextra -fno-stack-protector "${flags[@]}" -c xp/link.c -o build/$name-link.o
 clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector "${flags[@]}" -c xp/bridge.c -o build/$name.o
 clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector "${flags[@]}" -c xp/pair.c -o build/pair.o
-magick -background none share/retrobridge.svg -define icon:auto-resize=48,32,16 build/retrobridge.ico
+bin/xp-icon share/retrobridge.svg build/retrobridge.ico
 llvm-windres --target=pe-i386 -I. xp/client.rc -o build/client.res.o
 clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector "${flags[@]}" -c xp/ui.c -o build/$name-ui.o
-"$tool-ld" -m i386pe --entry _entry --subsystem windows:5.01 --major-os-version 5 --minor-os-version 1 --no-insert-timestamp -s -o build/$name.exe build/$name.o -L"$prefix/i686-w64-mingw32/lib" build/$name-link.o build/$name-ui.o build/client.res.o build/pair.o build/tls.a -lgdi32 -lmsimg32 -lcomdlg32 -lcomctl32 -lws2_32 -ladvapi32 -lcrypt32 -lmsvcrt-os -lshell32 -lole32 -luuid -luser32 -lkernel32
+clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector "${flags[@]}" -c xp/system.c -o build/$name-system.o
+"$tool-ld" -m i386pe --entry _entry --subsystem windows:5.01 --major-os-version 5 --minor-os-version 1 --no-insert-timestamp -s -o build/$name.exe build/$name.o -L"$prefix/i686-w64-mingw32/lib" build/$name-link.o build/$name-ui.o build/client.res.o build/pair.o build/tls.a build/$name-system.o -lcomdlg32 -lpsapi -lsetupapi -lcfgmgr32 -lgdi32 -lmsimg32 -lcomctl32 -lws2_32 -ladvapi32 -lcrypt32 -lmsvcrt-os -lshell32 -lole32 -luuid -luser32 -lkernel32
+if [[ $name == RetroBridge ]]; then
+  clang --target=i686-w64-windows-gnu -isystem "$prefix/i686-w64-mingw32/include" -Os -Wall -Wextra -ffreestanding -fno-stack-protector -DSTANDALONE -c xp/system.c -o build/SystemTools.o
+  "$tool-ld" -m i386pe --entry _entry --subsystem windows:5.01 --major-os-version 5 --minor-os-version 1 --no-insert-timestamp -s -o build/SystemTools.exe build/SystemTools.o build/client.res.o -L"$prefix/i686-w64-mingw32/lib" -lcomdlg32 -lpsapi -lsetupapi -lcfgmgr32 -lcomctl32 -ladvapi32 -lmsvcrt-os -lgdi32 -luser32 -lkernel32
+fi

@@ -22,15 +22,17 @@ public:
   Q_INVOKABLE void open(bool useClassic);
   Q_INVOKABLE void close();
   Q_INVOKABLE void copyConfig();
-  Q_INVOKABLE void allow(bool operations, bool screen, bool input, bool power);
+  Q_INVOKABLE void allow(bool operations, bool screen, bool input, bool power,
+                         bool developer);
   Q_INVOKABLE void call(int index, const QString &arguments);
 signals:
   void updated();
 
 private:
+  QString pairId() const;
   QString accessPath() const;
   QProcess client;
-  QTimer expiry;
+  QTimer refresh;
   bool classic = false, waiting = false;
   QString message, picture;
   QVariantList items;

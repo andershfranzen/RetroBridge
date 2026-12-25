@@ -1,0 +1,55 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+bin/xp
+export project="$PWD"
+tmp=$(mktemp -d "$PWD/build/check-XXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+export WINEPREFIX="$tmp/prefix" WINEDEBUG=-all
+cp build/SystemTools.exe "$tmp"
+cd "$tmp"
+xvfb-run -a bash -eu <<'SHELL'
+trap 'wineserver -k; wineserver -w' EXIT
+wineboot -u
+wine SystemTools.exe &
+/usr/bin/python3 - <<'PY'
+import time,struct
+from Xlib import display,X,XK
+from Xlib.ext import xtest
+from pathlib import Path
+d=display.Display()
+def window(name):
+    for _ in range(100):
+        for w in d.screen().root.query_tree().children:
+            if w.get_attributes().map_state==X.IsViewable and name in (w.get_wm_name() or ''):
+                return w
+        time.sleep(.1)
+    raise AssertionError(name)
+w=window('System tools')
+time.sleep(1)
+g=w.get_geometry()
+assert g.width>=620 and g.height>=416
+def click(x):
+    xtest.fake_input(d,X.MotionNotify,x=g.x+x,y=g.y+150)
+    for e in [X.ButtonPress,X.ButtonRelease]:
+        xtest.fake_input(d,e,1)
+    d.sync()
+def keys(*names):
+    time.sleep(.25)
+    for key in names:
+        for e in [X.KeyPress,X.KeyRelease]:
+            xtest.fake_input(d,e,d.keysym_to_keycode(XK.string_to_keysym(key)))
+    d.sync()
+    time.sleep(.5)
+click(340)
+window('Export system snapshot')
+keys('Left','Return')
+assert Path("RetroBridge-System.rbs").stat().st_size>100
+Path("RetroBridge-Request.rbr").write_bytes(struct.pack("<4sIII",b"RBR1",0,0,0))
+click(495)
+window('Unverified shared file')
+keys('Return')
+d.close()
+PY
+SHELL
+/usr/bin/python3 "$project/tests/system_test.py" "$HOME/.local/lib/retrobridge-community/protocol.py" RetroBridge-System.rbs

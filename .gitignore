@@ -1,3 +1,16 @@
 /build/
 
 __pycache__/
+*.pair
+*.key
+*.rbs
+*.rbr
+*.sqlite*
+.env
+.env.*
+*.exe
+/bin/classic-update
+/bin/test-update
+/xp/classic-pair.c
+/xp/desktop-icons.inc
+/xp/update.c

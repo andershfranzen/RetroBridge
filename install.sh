@@ -25,7 +25,7 @@ if [[ -f SHA256SUMS ]]; then
   mkdir -p "$HOME/.local"
   cp -R app/. "$HOME/.local/"
 else
-  [[ -f build/RetroBridge.exe ]] || { bin/bootstrap-xp; bin/xp; }
+  [[ -f build/RetroBridge.exe && -f build/SystemTools.exe ]] || { bin/bootstrap-xp; bin/xp; }
   bin/build
   ctest --test-dir build --output-on-failure
   cmake --install build --prefix "$HOME/.local"

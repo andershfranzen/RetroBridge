@@ -1,0 +1,30 @@
+#!/usr/bin/python3
+"""XP-safe DIB icons. Keep the 1-bit AND mask consistent with alpha on low-color RDP."""
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+source, dest = sys.argv[1:]
+sizes = (48, 32, 24, 16)
+directory = bytearray(struct.pack("<HHH", 0, 1, len(sizes)))
+images = bytearray()
+for n in sizes:
+    raw = subprocess.check_output(["magick", "-background", "none", "-density", "288",
+                                   source, "-resize", f"{n}x{n}!", "-depth", "8",
+                                   "-flip", "BGRA:-"])
+    assert len(raw) == n*n*4
+    xor = bytearray(raw)
+    stride = ((n+31)//32)*4
+    mask = bytearray(stride*n)
+    for i, alpha in enumerate(raw[3::4]):
+        y,x = divmod(i,n)
+        if alpha < 128:
+            xor[i*4:i*4+4] = bytes(4)
+            mask[y*stride+x//8] |= 128 >> (x%8)
+        else:
+            xor[4*i+3] = 255
+    dib = struct.pack("<IiiHHIIiiII",40,n,n*2,1,32,0,len(xor),0,0,0,0)+xor+mask
+    directory += struct.pack("<BBBBHHII",n,n,0,0,1,32,len(dib),6+16*len(sizes)+len(images))
+    images += dib
+Path(dest).write_bytes(directory+images)
