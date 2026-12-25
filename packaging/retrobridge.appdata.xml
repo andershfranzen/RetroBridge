@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.andershfranzen.RetroBridge</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <name>RetroBridge Setup</name>
+  <summary>Pair a Linux desktop with a Windows XP computer</summary>
+  <description>
+    <p>Install RetroBridge Community for your desktop account. Transfer files on your local network and back up game saves from an isolated Windows XP PC.</p>
+    <p>Setup uses your system Qt libraries and needs Internet access on Linux to install the local MCP components.</p>
+  </description>
+  <launchable type="desktop-id">io.github.andershfranzen.RetroBridge.desktop</launchable>
+  <url type="homepage">https://andershfranzen.github.io/RetroBridge/</url>
+  <provides><binary>retrobridge-community</binary></provides>
+</component>

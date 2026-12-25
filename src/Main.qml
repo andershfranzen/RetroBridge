@@ -301,41 +301,50 @@ ApplicationWindow {
                     ActionButton { text: qsTr("Open backups"); onClicked: backend.browse("backup") }
                 }
             }
-            ColumnLayout {
-                spacing: 10
-                RowLayout {
-                    Note { text: qsTr("Separate pointer, no clipboard. Close the viewer to stay connected.") }
-                    ActionButton {
-                        text: win.isolated ? qsTr("Disconnect private session") : qsTr("Start private session")
-                        enabled: win.idle && (win.isolated || (win.ready && backend.status.remember && win.online))
-                        onClicked: backend.act(win.isolated ? "private-stop" : "private-start")
+            ScrollView {
+                id: settingsScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.minimumHeight: 0
+                clip: true
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+                ColumnLayout {
+                    width: settingsScroll.availableWidth - 10
+                    spacing: 10
+                    RowLayout {
+                        Note { text: qsTr("Separate pointer, no clipboard. Close the viewer to stay connected.") }
+                        ActionButton {
+                            text: win.isolated ? qsTr("Disconnect private session") : qsTr("Start private session")
+                            enabled: win.idle && (win.isolated || (win.ready && backend.status.remember && win.online))
+                            onClicked: backend.act(win.isolated ? "private-stop" : "private-start")
+                        }
+                    }
+                    RowLayout {
+                        Note { text: qsTr("Linux keyring") + " · " + (backend.profile.account || "") }
+                        ActionButton { text: backend.status.remember ? qsTr("Forget password") : qsTr("Save password"); enabled: win.idle; onClicked: backend.act(backend.status.remember?"forget":"remember") }
+                    }
+                    RowLayout {
+                        Note { text: qsTr("Share text on a standard login. File pasting stays off.") }
+                        ActionButton { text: backend.status.clipboard ? qsTr("Disable sharing") : qsTr("Enable sharing"); enabled: win.idle; onClicked: backend.act("clipboard") }
+                    }
+                    Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
+                    RowLayout {
+                        Note { text: qsTr("Linux address") + "   " + (backend.profile.source || "") }
+                        ActionButton { text: qsTr("XP setup"); onClicked: win.instructions=true }
+                    }
+                    RowLayout {
+                        ActionButton { text: qsTr("Start tray at login"); enabled: win.idle; onClicked: backend.act("tray-on") }
+                        ActionButton { text: qsTr("Disable tray"); enabled: win.idle; onClicked: backend.act("tray-off") }
+                        ActionButton { text: qsTr("Check updates"); enabled: win.idle; onClicked: backend.act("updates") }
+                    }
+                    Note { text: qsTr("Power controls affect the XP computer. Wake requires hardware support.") }
+                    RowLayout {
+                        ActionButton { text: qsTr("Wake"); enabled: win.idle && !!backend.profile.mac; onClicked: backend.act("wake") }
+                        ActionButton { text: qsTr("Restart"); enabled: win.online && win.idle; onClicked: { confirm.restart=true; confirm.open() } }
+                        ActionButton { text: qsTr("Shut down"); enabled: win.online && win.idle; onClicked: { confirm.restart=false; confirm.open() } }
                     }
                 }
-                RowLayout {
-                    Note { text: qsTr("Linux keyring") + " · " + (backend.profile.account || "") }
-                    ActionButton { text: backend.status.remember ? qsTr("Forget password") : qsTr("Save password"); enabled: win.idle; onClicked: backend.act(backend.status.remember?"forget":"remember") }
-                }
-                RowLayout {
-                    Note { text: qsTr("Share text on a standard login. File pasting stays off.") }
-                    ActionButton { text: backend.status.clipboard ? qsTr("Disable sharing") : qsTr("Enable sharing"); enabled: win.idle; onClicked: backend.act("clipboard") }
-                }
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: win.line }
-                RowLayout {
-                    Note { text: qsTr("Linux address") + "   " + (backend.profile.source || "") }
-                    ActionButton { text: qsTr("XP setup"); onClicked: win.instructions=true }
-                }
-                RowLayout {
-                    ActionButton { text: qsTr("Start tray at login"); enabled: win.idle; onClicked: backend.act("tray-on") }
-                    ActionButton { text: qsTr("Disable tray"); enabled: win.idle; onClicked: backend.act("tray-off") }
-                    ActionButton { text: qsTr("Check updates"); enabled: win.idle; onClicked: backend.act("updates") }
-                }
-                Note { text: qsTr("Power controls affect the XP computer. Wake requires hardware support.") }
-                RowLayout {
-                    ActionButton { text: qsTr("Wake"); enabled: win.idle && !!backend.profile.mac; onClicked: backend.act("wake") }
-                    ActionButton { text: qsTr("Restart"); enabled: win.online && win.idle; onClicked: { confirm.restart=true; confirm.open() } }
-                    ActionButton { text: qsTr("Shut down"); enabled: win.online && win.idle; onClicked: { confirm.restart=false; confirm.open() } }
-                }
-                Item { Layout.fillHeight: true }
             }
         }
         Note {

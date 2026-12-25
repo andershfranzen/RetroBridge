@@ -43,3 +43,4 @@ jobs:
             build/RetroBridge-Community-*.tar.gz
             build/RetroBridge-Community-*.AppImage
             build/retrobridge-community-*.pkg.tar.zst
+            build/SHA256SUMS-*

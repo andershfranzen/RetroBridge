@@ -26,8 +26,9 @@ fetch https://github.com/AppImage/type2-runtime/releases/download/continuous/run
 chmod +x "$tool"
 mkdir AppDir
 tar -xzf "$archive" --strip-components=1 -C AppDir
-cp "$root/share/retrobridge.svg" AppDir/retrobridge.svg
-cat >AppDir/retrobridge.desktop <<'DESKTOP'
+magick -background none -density 384 "$root/share/retrobridge.svg" -resize 256x256 AppDir/retrobridge.png
+install -Dm644 "$root/packaging/retrobridge.appdata.xml" AppDir/usr/share/metainfo/io.github.andershfranzen.RetroBridge.appdata.xml
+cat >AppDir/io.github.andershfranzen.RetroBridge.desktop <<'DESKTOP'
 [Desktop Entry]
 Type=Application
 Name=RetroBridge Setup
@@ -36,6 +37,8 @@ Icon=retrobridge
 Terminal=true
 Categories=Network;
 DESKTOP
+install -Dm644 AppDir/io.github.andershfranzen.RetroBridge.desktop AppDir/usr/share/applications/io.github.andershfranzen.RetroBridge.desktop
+install -Dm644 AppDir/retrobridge.png AppDir/usr/share/icons/hicolor/256x256/apps/retrobridge.png
 cat >AppDir/AppRun <<'RUN'
 #!/bin/bash
 set -eu
@@ -47,3 +50,4 @@ RUN
 chmod +x AppDir/AppRun
 ARCH=x86_64 "$tool" --appimage-extract-and-run --runtime-file "$runtime" AppDir "$root/build/$name-Setup.AppImage"
 "$root/build/$name-Setup.AppImage" --appimage-extract-and-run --verify
+(cd "$root/build" && sha256sum "$name.tar.gz" "$name-Setup.AppImage" "retrobridge-community-$version-1-x86_64.pkg.tar.zst" > "SHA256SUMS-$version")
