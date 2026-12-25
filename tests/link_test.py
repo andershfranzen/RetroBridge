@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as tmp:
         window.set_input_focus(X.RevertToParent, X.CurrentTime)
         d.sync()
         time.sleep(.1)
-        for key in (["Left", "Return"] if yes else ["Return"]):
+        for key in (["y"] if yes else ["n"]):
             for event in (X.KeyPress, X.KeyRelease):
                 xtest.fake_input(d, event, d.keysym_to_keycode(XK.string_to_keysym(key)))
             d.sync()
